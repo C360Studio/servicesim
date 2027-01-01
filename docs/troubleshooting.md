@@ -154,6 +154,15 @@ against the bound:
 The `default` namespace never consumes budget — it is the lane every unprefixed request has always been served in,
 so counting it would make `--max-namespaces=1` mean "no namespaces at all".
 
+## A write is refused with `state.limit_reached`
+
+A profile that keeps entity state holds at most `--max-records` records (default 1024) in one namespace, counting the
+ones its scenario's `state:` block starts with. A write past that is refused and nothing is evicted. If the very first
+request is refused, the starting records alone do not fit.
+
+1. Give each test its own namespace, or reset the one you reuse.
+2. Raise `--max-records`.
+
 ## A create is refused: the namespace is at its `--max-jobs` bound
 
 Async jobs — Exa `POST /agent/runs`, Tavily `POST /research` — are held per namespace and are **never evicted**,

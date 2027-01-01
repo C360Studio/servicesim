@@ -247,6 +247,26 @@ type Profile struct {
 	// rejects, so the name would opt in nothing.
 	BackgroundCancellable []string
 
+	// Stateful names the entry kinds — keys of Validators, or the profile's own
+	// kind when it declares none — whose handlers keep entity state through
+	// [Exchange.Records]. Nil means none: Records then fails on every entry, and
+	// [ValidateScenario] rejects a `state:` block with [CodeStateUnsupported].
+	//
+	// The function decodes the entry's `state:` block
+	// ([scenario.ProviderEntry.State], with [scenario.DecodeStrict]) and writes
+	// the records a scope starts with. It runs once at load, where its error is
+	// a [CodeStateInvalid] finding, and again on the first use of each scope
+	// after start or a reset, so it must depend on nothing but the entry. It is
+	// called only for an entry that has the block; without one a scope starts
+	// empty. Its error is shown in the startup log, so say what is wrong
+	// without quoting a value. A nil function opts the entry in with no starting state, and a
+	// `state:` block on it is still rejected.
+	//
+	// Naming an entry also owes the contract bundle a `behaviours:` list: the
+	// documented source of each rule by which a write changes a later read.
+	// testkit.ValidateProfile fails a stateful profile without one.
+	Stateful map[string]func(e *scenario.ProviderEntry, r *Records) error
+
 	// ErrorBody renders a Refusal in this vendor's own error shape. REQUIRED:
 	// NewSet refuses a Profile whose ErrorBody is nil (house rule 3 — an
 	// unmatched path, method, provider or scenario must never answer with an
@@ -409,6 +429,14 @@ func (p Profile) Validate() error {
 				p.Name, name)
 		}
 	}
+	for _, name := range slices.Sorted(maps.Keys(p.Stateful)) {
+		if _, ok := own[name]; !ok {
+			return fmt.Errorf(
+				"provider: profile %q: Stateful names %q, which is not one of its entry kinds (%s); "+
+					"only an entry this profile serves can keep entity state",
+				p.Name, name, strings.Join(slices.Sorted(maps.Keys(own)), ", "))
+		}
+	}
 	if p.Kind != "" && p.Kind != string(p.Name) && len(p.Validators) > 1 {
 		return fmt.Errorf(
 			"provider: profile %q: instances kind %q but declares %d entry kinds; "+
@@ -513,10 +541,10 @@ func mergeCredentialNames(existing, own []string) []string {
 }
 
 // installProfile wraps h so every Exchange it receives carries this
-// profile's ErrorBody, DefaultAuth and effective Kind (see the Exchange
-// fields' own doc comments) before the handler runs — what [Exchange.Reject],
-// [Exchange.AuthPolicy] and [Exchange.EntryFor] read and cannot otherwise
-// reach, since Handle's own signature carries only the profile's Name, not
+// profile's ErrorBody, DefaultAuth, effective Kind and Stateful map (see the
+// Exchange fields' own doc comments) before the handler runs — what
+// [Exchange.Reject], [Exchange.AuthPolicy], [Exchange.EntryFor] and
+// [Exchange.Records] read and cannot otherwise reach, since Handle's own signature carries only the profile's Name, not
 // the Profile itself. It wraps the ROUTE handlers only: NewMux's own
 // built-in 404/405/panic refusals call p.Refuse directly through a bound
 // closure and never read these fields.
@@ -526,6 +554,7 @@ func installProfile(p Profile, h Handler) Handler {
 		x.errorBody = p.ErrorBody
 		x.defaultAuth = p.DefaultAuth
 		x.kind = kind
+		x.stateful = p.Stateful
 		return h(x)
 	}
 }
@@ -576,7 +605,7 @@ func (p Profile) Refuse(r Refusal) []byte {
 }
 
 // cloneProfileFields returns p with every reference-typed field replaced by
-// an independent copy: Handlers and Validators (maps.Clone), and Routes,
+// an independent copy: Handlers, Validators and Stateful (maps.Clone), and Routes,
 // Cancellable, Backgroundable, BackgroundCancellable, Hosts, DerivedIDs,
 // StreamDerivedIDs and CredentialNames (slices.Clone).
 // Contracts (an fs.FS), ErrorBody, Announce and each Route's own Fault func
@@ -595,6 +624,7 @@ func (p Profile) Refuse(r Refusal) []byte {
 func cloneProfileFields(p Profile) Profile {
 	p.Handlers = maps.Clone(p.Handlers)
 	p.Validators = maps.Clone(p.Validators)
+	p.Stateful = maps.Clone(p.Stateful)
 	p.Routes = slices.Clone(p.Routes)
 	p.Cancellable = slices.Clone(p.Cancellable)
 	p.Backgroundable = slices.Clone(p.Backgroundable)
@@ -825,10 +855,10 @@ func (s *Set) Routes() []Route {
 // proved they agree); Validators does not need to re-check that here.
 //
 // The validator of an entry kind a profile names in [Profile.Cancellable],
-// [Profile.Backgroundable] or [Profile.BackgroundCancellable] is returned
-// marked as such, which is how those opt-ins reach [ValidateScenario]. A map
+// [Profile.Backgroundable], [Profile.BackgroundCancellable] or
+// [Profile.Stateful] is returned marked as such, which is how those opt-ins reach [ValidateScenario]. A map
 // built by hand from Profile.Validators carries no mark, so ValidateScenario
-// rejects every `cancel:` and `background:` block in it. The mark wraps the profile's
+// rejects every `cancel:`, `background:` and `state:` block in it. The mark wraps the profile's
 // validator, so a type assertion on a marked value for an optional interface
 // such as [RouteLister] fails; only ValidateScenario sees through the mark.
 // Assert on the profile's own Validators instead.
@@ -867,7 +897,22 @@ func (s *Set) Validators(only ...Name) map[string]Validator {
 	for kind := range backgroundCancelIn {
 		out[kind] = backgroundCancellable{out[kind]}
 	}
+	// Outermost, so unmarkStateful needs to look only once.
+	for _, p := range profiles {
+		for kind, seed := range p.Stateful {
+			if _, marked := out[kind].(stateful); !marked {
+				out[kind] = stateful{out[kind], seed}
+			}
+		}
+	}
 	return out
+}
+
+// stateful marks the validator of an entry kind its profile names in
+// [Profile.Stateful], carrying the seed function ValidateScenario runs at load.
+type stateful struct {
+	Validator
+	seed func(*scenario.ProviderEntry, *Records) error
 }
 
 // cancellable marks the validator of an entry kind its profile names in

@@ -26,8 +26,11 @@ re-verification hash-checks before re-reading the consumed fields by hand.
 |---|---|---|---|
 | `POST` | `/v1/answer` | `acme:answer` | Requires `query` (a non-empty string) and `Authorization: Bearer <token>`. |
 | `GET` | `/v1/status` | `acme:status` | Requires `Authorization: Bearer <token>`. No request body. |
+| `POST` | `/v1/notes` | `acme:notes.create` | Requires `text` (a non-empty string). Answers the created note. |
+| `GET` | `/v1/notes` | `acme:notes.list` | Every note, oldest first. |
+| `PUT` | `/v1/notes/{id}` | `acme:notes.update` | Requires `text`. Answers the updated note, or 404. |
 
-Both routes read the one `providers.acme.fault` plan; the distinct fault keys give each route its own
+Every route reads the one `providers.acme.fault` plan; the distinct fault keys give each route its own
 attempt *cursor* into that plan, not a plan of its own. A 429 consumed by `/v1/answer` therefore does not
 advance where `/v1/status` sits.
 
@@ -55,6 +58,9 @@ on its own.
 | `request_id` | `string` | Same derivation as `POST /v1/answer`'s. |
 | `status` | `string` | From the scenario's `status:`, or `"operational"` when unset. |
 
+A note is `{"id": string, "text": string}`, and `GET /v1/notes` answers `{"notes": [note, ...]}`. What a write does to
+a later read is listed under `behaviours:` in `provenance.yaml`.
+
 ## Errors
 
 Every refusal — 400, 401, 404, 405, 500 — renders one envelope:
@@ -70,11 +76,11 @@ whole vocabulary:
 |---|---|---|
 | 400 | `bad_request` | A documented request field is absent, empty or the wrong type (`acme.query.missing`). |
 | 401 | `unauthorized` | No credential, or one that does not match the scenario's `expect_key`. |
-| 404 | `not_found` | An unmatched path, or a scenario naming no Acme block at all. |
+| 404 | `not_found` | An unmatched path, an unknown note, or a scenario naming no Acme block at all. |
 | 404 | `no_matching_turn` | The scenario declares Acme but no turn answers this request. |
 | 405 | `method_not_allowed` | A known path reached with a method it does not serve. |
 | 429 | `rate_limited` | A scripted fault attempt. |
-| 500 | `internal_error` | A projection that failed to decode or render. |
+| 500 | `internal_error` | A projection that failed to decode or render, or no room for another note. |
 
 A scripted fault reuses this same table (`errors.go`'s `statusCodes`), so `fault: {attempts: [{status:
 429}]}` renders `rate_limited`, never `"429"`.
@@ -90,6 +96,9 @@ A scripted fault reuses this same table (`errors.go`'s `statusCodes`), so `fault
 | `acme-error-401.json` | 401 | missing or mismatched credential |
 | `acme-error-404.json` | 404 | unmatched path |
 | `acme-error-405.json` | 405 | a known path, an unsupported method |
+| `acme-note-create.json` | 200 | a note created after one starting note |
+| `acme-note-update.json` | 200 | that starting note, updated |
+| `acme-notes-list.json` | 200 | the list after both |
 
-Every one of these is driven from a live response by `acme_test.go`'s `TestAcmeGoldensMatchTheWire`: a
-bundle nothing compares against drifts silently.
+The notes goldens are driven by `TestAcmeNotesReadAfterWrite`. Every other one is driven from a live response
+by `acme_test.go`'s `TestAcmeGoldensMatchTheWire`: a bundle nothing compares against drifts silently.

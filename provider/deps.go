@@ -7,6 +7,7 @@ import (
 
 	"github.com/c360studio/servicesim/internal/jobs"
 	"github.com/c360studio/servicesim/internal/journal"
+	"github.com/c360studio/servicesim/internal/records"
 	"github.com/c360studio/servicesim/scenario"
 )
 
@@ -169,6 +170,15 @@ type Deps struct {
 	// expecting one process, and the async surfaces are opt-in. internal/server
 	// and testkit wire it explicitly.
 	Jobs jobs.Store
+
+	// Records holds the entity state [Exchange.Records] reads and writes. It
+	// must be one instance across every route of a listener, or a read would not
+	// see what a write on another route stored. Nil means this process has no
+	// entity state: a stateful profile's requests then fail with
+	// [CodeStateUnavailable], because serving an always-empty store would look
+	// like a client bug. A consumer wiring Deps by hand passes
+	// testkit.NewRecords().
+	Records *records.Store
 
 	// MaxJobs is the per-namespace job bound this process was configured with.
 	// Zero means jobs.DefaultMaxJobs.

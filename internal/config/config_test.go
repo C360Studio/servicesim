@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/c360studio/servicesim/internal/jobs"
+	"github.com/c360studio/servicesim/internal/records"
 	"github.com/c360studio/servicesim/profiles/exa"
 	"github.com/c360studio/servicesim/profiles/mcp"
 	"github.com/c360studio/servicesim/profiles/perplexity"
@@ -48,6 +49,7 @@ func referenceSet(t *testing.T) *provider.Set {
 // same way Set's own registration order is).
 var ignoreSetAndOrder = cmpopts.IgnoreFields(Config{}, "Set", "order")
 
+// spec: entity-state / Bounded records
 func TestLoadDefaults(t *testing.T) {
 	t.Parallel()
 
@@ -69,6 +71,7 @@ func TestLoadDefaults(t *testing.T) {
 		ScenarioDir:         "",
 		MaxNamespaces:       1024,
 		MaxJobs:             256,
+		MaxRecords:          1024,
 		JournalCapacity:     1000,
 		MaxRequestBytes:     1 << 20,
 		MaxJournalBodyBytes: 1 << 16,
@@ -142,6 +145,8 @@ func TestLoadPrecedence(t *testing.T) {
 // TestLoadEnvironmentAppliesToEveryBinding walks the whole table so a flag added
 // without its environment variable, or bound to the wrong name, fails here
 // rather than in a container three weeks later.
+//
+// spec: entity-state / Bounded records
 func TestLoadEnvironmentAppliesToEveryBinding(t *testing.T) {
 	t.Parallel()
 
@@ -158,6 +163,7 @@ func TestLoadEnvironmentAppliesToEveryBinding(t *testing.T) {
 		"SERVICESIM_PROVIDERS":              "exa",
 		"SERVICESIM_MAX_NAMESPACES":         "64",
 		"SERVICESIM_MAX_JOBS":               "32",
+		"SERVICESIM_MAX_RECORDS":            "64",
 		"SERVICESIM_JOURNAL_CAPACITY":       "7",
 		"SERVICESIM_MAX_REQUEST_BYTES":      "2048",
 		"SERVICESIM_MAX_JOURNAL_BODY_BYTES": "1024",
@@ -195,6 +201,7 @@ func TestLoadEnvironmentAppliesToEveryBinding(t *testing.T) {
 		ScenarioRoot:        "/scenarios",
 		MaxNamespaces:       64,
 		MaxJobs:             32,
+		MaxRecords:          64,
 		JournalCapacity:     7,
 		MaxRequestBytes:     2048,
 		MaxJournalBodyBytes: 1024,
@@ -560,6 +567,23 @@ func TestLoadMaxJobsFlagBeatsEnvironment(t *testing.T) {
 func TestDefaultMaxJobsAgreesWithJobsPackage(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, jobs.DefaultMaxJobs, DefaultMaxJobs)
+}
+
+// spec: entity-state / Bounded records
+func TestLoadMaxRecords(t *testing.T) {
+	t.Parallel()
+	set := referenceSet(t)
+
+	got, err := Load(set, nil, env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, records.DefaultMaxRecords, got.MaxRecords, "the flag default is the store's own")
+
+	got, err = Load(set, []string{"--max-records", "7"}, env(map[string]string{"SERVICESIM_MAX_RECORDS": "9"}))
+	require.NoError(t, err)
+	assert.Equal(t, 7, got.MaxRecords, "a flag beats the environment")
+
+	_, err = Load(set, nil, env(map[string]string{"SERVICESIM_MAX_RECORDS": "0"}))
+	require.ErrorContains(t, err, "--max-records: must be at least 1")
 }
 
 func TestLoadProviders(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 	"github.com/c360studio/servicesim/internal/config"
 	"github.com/c360studio/servicesim/internal/jobs"
 	"github.com/c360studio/servicesim/internal/journal"
+	"github.com/c360studio/servicesim/internal/records"
 	"github.com/c360studio/servicesim/provider"
 	"github.com/c360studio/servicesim/scenario"
 	"github.com/c360studio/servicesim/scenarios"
@@ -109,8 +110,12 @@ type Server struct {
 	// rather than per scenario, for the same reason the journal is: a job
 	// identifier is minted by one request and presented by another, and the
 	// namespace — not the scenario — is what isolates concurrent tests.
-	jobs  *jobs.Registry
-	ready *atomic.Bool
+	jobs *jobs.Registry
+
+	// records holds the entity state stateful profiles read back. One store
+	// serves every scenario; a record's scope names the scenario it belongs to.
+	records *records.Store
+	ready   *atomic.Bool
 
 	// surfaces is admin first, then the enabled providers in config order. It is
 	// fixed by New and never mutated afterwards.
@@ -206,6 +211,7 @@ func New(cfg config.Config, logger *slog.Logger, opts ...Option) (*Server, error
 			CredentialNames: cfg.Set.CredentialNames(),
 		}),
 		jobs:    jobs.NewRegistry(jobs.Limits{MaxJobs: cfg.MaxJobs}),
+		records: records.NewStore(cfg.MaxRecords),
 		ready:   new(atomic.Bool),
 		started: make(chan struct{}),
 	}
@@ -217,6 +223,7 @@ func New(cfg config.Config, logger *slog.Logger, opts ...Option) (*Server, error
 		Journal:  s.journal,
 		Faults:   newFaultsFanout(s.scenarios),
 		Jobs:     s.jobs,
+		Records:  s.records,
 		Scenario: s.Scenario(),
 		Report:   s.Report(),
 		Ready:    s.ready,
@@ -395,6 +402,7 @@ func (s *Server) add(ls *loadedScenario, isDefault bool) {
 		MaxJournalBodyBytes: s.cfg.MaxJournalBodyBytes,
 		MaxNamespaces:       s.cfg.MaxNamespaces,
 		Jobs:                s.jobs,
+		Records:             s.records,
 		MaxJobs:             s.cfg.MaxJobs,
 		CredentialNames:     s.cfg.Set.CredentialNames(),
 	}
@@ -705,7 +713,7 @@ func (s *Server) Run(ctx context.Context) error {
 	// waiting on Started must see this before it does anything else, which is
 	// why it runs before close(s.started) below rather than after.
 	s.logger.Info("servicesim.single_replica_required",
-		slog.String("hint", "namespace lane state, turn cursors and async job records are per-process; "+
+		slog.String("hint", "namespace lane state, turn cursors, async job records and entity state are per-process; "+
 			"run one replica, or route stickily on the /n/<namespace> path prefix"),
 		slog.String("doc", "docs/troubleshooting.md"))
 
@@ -716,6 +724,7 @@ func (s *Server) Run(ctx context.Context) error {
 		slog.Int("scenarios", len(s.scenarios)),
 		slog.Int("max_namespaces", s.cfg.MaxNamespaces),
 		slog.Int("max_jobs", s.cfg.MaxJobs),
+		slog.Int("max_records", s.cfg.MaxRecords),
 		slog.String("namespace", provider.DefaultNamespace),
 		slog.Int("warnings", len(s.Report().Warnings())))
 

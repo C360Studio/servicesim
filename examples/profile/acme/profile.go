@@ -53,6 +53,13 @@ func Profile() provider.Profile {
 		Validators: map[string]provider.Validator{
 			string(Name): validator{},
 		},
+		// Stateful opts the entry in to provider.Exchange.Records and names the
+		// function that reads its state: block. The notes routes (notes.go) are
+		// the only ones that use it; a profile with no resource a client writes
+		// and reads back leaves it nil.
+		Stateful: map[string]func(*scenario.ProviderEntry, *provider.Records) error{
+			string(Name): seedNotes,
+		},
 		ErrorBody: ErrorBody,
 
 		// DefaultAuth is required, opposite MCP's optional default

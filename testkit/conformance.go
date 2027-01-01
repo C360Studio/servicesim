@@ -86,6 +86,8 @@ func kindLabel(kind provider.RefusalKind) string {
 //   - NewSet: p registers cleanly through [provider.NewSet] on its own.
 //   - Contracts: p.Contracts is non-nil (house rule 1 — no exception) and
 //     conforms through [contracts.Conform].
+//   - Behaviours: a profile that sets [provider.Profile.Stateful] lists the
+//     documented source of each behavioural rule in provenance.yaml.
 //   - ErrorBody: every [provider.RefusalKind] renders a non-empty body
 //     through p.Refuse, with a request in hand and without one.
 //   - UnknownPath: an unregistered path answers 404 in the profile's own
@@ -114,6 +116,7 @@ func ValidateProfile(tb testing.TB, p provider.Profile) {
 
 	runSubtest(tb, "NewSet", func(tb testing.TB) { validateNewSet(tb, p) })
 	runSubtest(tb, "Contracts", func(tb testing.TB) { validateContracts(tb, p) })
+	runSubtest(tb, "Behaviours", func(tb testing.TB) { validateBehaviours(tb, p) })
 	runSubtest(tb, "ErrorBody", func(tb testing.TB) { validateErrorBody(tb, p) })
 	runSubtest(tb, "UnknownPath", func(tb testing.TB) { validateUnknownPath(tb, p) })
 	runSubtest(tb, "WrongMethod", func(tb testing.TB) { validateWrongMethod(tb, p) })
@@ -170,6 +173,27 @@ func validateContracts(tb testing.TB, p provider.Profile) {
 		return
 	}
 	contracts.Conform(tb, p.Contracts)
+}
+
+// validateBehaviours fails a stateful profile whose bundle names no source for
+// how its writes change its reads. Goldens pin shapes, so without this the
+// "verified contract" claim would stop at the first stateful profile. It cannot
+// tell whether the list is complete, or whether the code does what it says.
+func validateBehaviours(tb testing.TB, p provider.Profile) {
+	tb.Helper()
+	if len(p.Stateful) == 0 || p.Contracts == nil {
+		return
+	}
+	behaviours, err := contracts.Behaviours(p.Contracts)
+	if err != nil {
+		tb.Errorf("%v", err)
+		return
+	}
+	if len(behaviours) == 0 {
+		tb.Errorf("Profile.Stateful is set but provenance.yaml has no behaviours: list; record each rule by which " +
+			"a write changes a later read, with its documentation_url and verified date (docs/building-a-profile.md, " +
+			"\"Entity state\")")
+	}
 }
 
 // validateErrorBody checks every RefusalKind renders a non-empty body
@@ -274,9 +298,19 @@ func validateWrongMethod(tb testing.TB, p provider.Profile) {
 		}
 		seen[path] = true
 
-		wrong := http.MethodPost
-		if method == http.MethodPost {
-			wrong = http.MethodGet
+		// A resource path serves several methods, so "not this route's" is not
+		// "not served": pick one no route of this path declares.
+		wrong := ""
+		for _, m := range []string{
+			http.MethodPost, http.MethodGet, http.MethodPut, http.MethodDelete, http.MethodPatch,
+		} {
+			if !slices.ContainsFunc(p.Routes, func(r provider.Route) bool { return r.Pattern == m+" "+path }) {
+				wrong = m
+				break
+			}
+		}
+		if wrong == "" {
+			continue
 		}
 
 		resp, body, _, ok := requestAndEntry(tb, sim, p.Name, &count, wrong, path, nil, "")

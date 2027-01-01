@@ -13,7 +13,7 @@ Every fenced Go or YAML block in this guide is a literal excerpt of a file under
 immediately before it says which one:
 
 ```text
-<!-- excerpt: examples/profile/acme/profile.go#L31-L100 -->
+<!-- excerpt: examples/profile/acme/profile.go#L31-L107 -->
 ```
 
 That is an HTML comment naming a file and an inclusive, 1-based line range. `docs_test.go` in the repository root
@@ -62,10 +62,12 @@ examples/profile/                   module example.test/acmesim — its own go.m
     ├── profile.go                  Name, Profile(): every field a real one sets
     ├── handler.go                  routes, fault keys, the Validator, the two handlers, checkAuth
     ├── render.go                   the wire types, the projection body, requestID, provider.Render
+    ├── notes.go                    a resource a client writes and reads back: entity state
     ├── errors.go                   ErrorBody for every RefusalKind, errorResponse, faultBody
     ├── acme_test.go                the tests an adopter writes, through testkit
+    ├── notes_test.go              read-after-write, and the two ways a create can fail
     ├── conformance_test.go         testkit.ValidateProfile(t, acme.Profile())
-    └── contracts/                  embedded: README.md, provenance.yaml, seven goldens
+    └── contracts/                  embedded: README.md, provenance.yaml, ten goldens
 ```
 
 (That tree is checked too, by a second test in `docs_test.go`: a file added to or removed from the module and not
@@ -207,7 +209,7 @@ const defaultPort = 8090
 registration it did not build. Every field below is one a real profile sets; the comments in the source say why each
 one is there and what depends on it, and this section only adds what the source cannot say about itself:
 
-<!-- excerpt: examples/profile/acme/profile.go#L31-L100 -->
+<!-- excerpt: examples/profile/acme/profile.go#L31-L107 -->
 ```go
 // Profile returns Acme's registration record: everything servicesim.Main and
 // testkit.WithProfiles need to serve, validate and journal this vendor,
@@ -233,6 +235,13 @@ func Profile() provider.Profile {
 		Routes:   Routes(),
 		Validators: map[string]provider.Validator{
 			string(Name): validator{},
+		},
+		// Stateful opts the entry in to provider.Exchange.Records and names the
+		// function that reads its state: block. The notes routes (notes.go) are
+		// the only ones that use it; a profile with no resource a client writes
+		// and reads back leaves it nil.
+		Stateful: map[string]func(*scenario.ProviderEntry, *provider.Records) error{
+			string(Name): seedNotes,
 		},
 		ErrorBody: ErrorBody,
 
@@ -299,6 +308,10 @@ func Profile() provider.Profile {
   entry's `background:` block: naming an entry in `Backgroundable` accepts its `background:` block and nothing nested
   in it, and the framework rejects the nested `cancel:` on every entry this field does not name. It is independent of
   `Cancellable`, and a name in it must also be in `Backgroundable`. See [Async jobs](#async-jobs).
+- `Stateful` opts an entry in to entity state: records a client writes through one route and reads back through
+  another. Its value is the function that reads the entry's `state:` block, which the framework rejects on every entry
+  this field does not name. Leave it nil if no route of yours changes what another one answers. See
+  [Entity state](#entity-state).
 - `ErrorBody` is **required**. House rule 3: an unmatched path, method, provider or scenario answers in the
   vendor's own error shape, never with an empty body. `provider.NewSet` refuses a `Profile` without it.
 - `DefaultAuth` is the mode an entry with no `auth:` block of its own gets — a *default your handler reads*, not
@@ -342,7 +355,7 @@ const (
 <!-- excerpt: examples/profile/acme/handler.go#L86-L106 -->
 ```go
 func Routes() []provider.Route {
-	return []provider.Route{routeAnswer(), routeStatus()}
+	return append([]provider.Route{routeAnswer(), routeStatus()}, noteRoutes()...)
 }
 
 func routeAnswer() provider.Route {
@@ -374,7 +387,7 @@ Tavily's body-placed `api_key` is the worked example of a second placement ([`pr
 
 ### The handler order
 
-<!-- excerpt: examples/profile/acme/handler.go#L169-L223 -->
+<!-- excerpt: examples/profile/acme/handler.go#L172-L226 -->
 ```go
 // handleAnswer serves POST /v1/answer.
 //
@@ -469,7 +482,7 @@ all** answers 401. Every other part of the auth surface is the handler's own wor
 entirely still passes conformance. That is the single easiest way to ship a profile whose negative auth tests are
 all meaningless, so this is Acme's `checkAuth` in full:
 
-<!-- excerpt: examples/profile/acme/handler.go#L255-L312 -->
+<!-- excerpt: examples/profile/acme/handler.go#L258-L315 -->
 ```go
 // checkAuth applies Acme's one documented rule: Authorization: Bearer
 // authenticates; nothing else does. A scenario's auth.headers or
@@ -555,7 +568,7 @@ Because none of that is checked for you, the negative auth tests are yours to wr
 
 `selectProjection` is where a request meets the scenario:
 
-<!-- excerpt: examples/profile/acme/handler.go#L314-L347 -->
+<!-- excerpt: examples/profile/acme/handler.go#L317-L350 -->
 ```go
 // selectProjection picks the turn serving this request and decodes its
 // projection body.
@@ -689,7 +702,7 @@ Neither the 401 nor the 404 in that list is produced by the framework. `ErrorBod
 comes from your own findings-to-status map, which is the piece that is easy to leave out and impossible to pass
 `ValidateProfile` without:
 
-<!-- excerpt: examples/profile/acme/errors.go#L104-L129 -->
+<!-- excerpt: examples/profile/acme/errors.go#L104-L131 -->
 ```go
 // errorResponse builds the response for a request that failed authentication
 // or validation outside a direct [provider.Exchange.Reject] call (checkAuth's
@@ -708,7 +721,9 @@ func errorResponse(x *provider.Exchange) provider.Response {
 		status, code = http.StatusUnauthorized, "unauthorized"
 	case containsAny(errs, []string{provider.CodeNoMatchingTurn}):
 		status, code = http.StatusNotFound, "no_matching_turn"
-	case containsAny(errs, []string{CodeProjectionInvalid}):
+	case containsAny(errs, []string{CodeNoteUnknown}):
+		status, code = http.StatusNotFound, "not_found"
+	case containsAny(errs, []string{CodeProjectionInvalid, provider.CodeStateLimitReached, provider.CodeStateUnavailable}):
 		status, code = http.StatusInternalServerError, "internal_error"
 	}
 	if len(errs) > 0 {
@@ -729,7 +744,7 @@ iterating a map, reintroduces exactly the flakiness house rule 2 exists to preve
 `faultBody` is the other half of "in your own envelope": a scripted fault's `body:`/`error:` overrides, rendered
 through your error shape rather than a generic one:
 
-<!-- excerpt: examples/profile/acme/errors.go#L159-L180 -->
+<!-- excerpt: examples/profile/acme/errors.go#L161-L182 -->
 ```go
 // faultBody builds the provider-shaped body for a fault attempt — how §2.5's
 // rule that "the body is provider-shaped and built by the provider package"
@@ -761,7 +776,7 @@ lines: without it a scripted 429 renders `"code":"429"` while every routing refu
 
 ### The `Validator`
 
-<!-- excerpt: examples/profile/acme/handler.go#L117-L133 -->
+<!-- excerpt: examples/profile/acme/handler.go#L120-L136 -->
 ```go
 // validator decodes and checks this package's projection body at startup.
 // internal/server (or, out of tree, a consumer's own readiness check) calls
@@ -785,7 +800,7 @@ var _ provider.Validator = validator{}
 `Routes` and `ProjectionKeys` are the small half. The interface's one genuinely required method is
 `ValidateProjections`, and it is where every load-time finding the section promises actually comes from:
 
-<!-- excerpt: examples/profile/acme/handler.go#L135-L167 -->
+<!-- excerpt: examples/profile/acme/handler.go#L138-L170 -->
 ```go
 // ValidateProjections decodes every turn's projection body and reports what
 // it finds, addressed by the entry's YAML path. It does not mutate the
@@ -887,6 +902,81 @@ its Validator calls `scenario.ValidateStreamScripts` and `scenario.ValidateStrea
 to the transport. [`profiles/perplexity`](../profiles/perplexity) (two SSE grammars on one listener) and
 [`profiles/mcp`](../profiles/mcp) (a JSON-RPC response as an SSE stream) are the worked examples;
 `docs/design/streaming.md` is the design.
+
+### Entity state
+
+Use this when your vendor has a resource: create a task, then list tasks. Without it the list answers whatever the
+scenario scripted, so a client that sent the wrong write still reads back the right state. Do not keep a map in a
+handler closure instead: it would escape namespaces, the record bound and `POST /__admin/reset`.
+
+Acme's `notes.go` is the worked example. Name the entry in `Profile.Stateful`, with the function that turns the
+scenario's `state:` block into starting records:
+
+<!-- excerpt: examples/profile/acme/notes.go#L64-L83 -->
+```go
+func seedNotes(e *scenario.ProviderEntry, r *provider.Records) error {
+	var state struct {
+		Notes []Note `yaml:"notes"`
+	}
+	if err := scenario.DecodeStrict(e.State, &state); err != nil {
+		return err
+	}
+	for _, n := range state.Notes {
+		if n.ID == "" || n.Text == "" {
+			return errors.New("every note needs an id and a text")
+		}
+		if _, dup := r.Get(notes, n.ID); dup {
+			return errors.New("two notes share an id")
+		}
+		if _, err := putNote(r, n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+```
+
+Then read and write inside `Exchange.Records`:
+
+<!-- excerpt: examples/profile/acme/notes.go#L98-L109 -->
+```go
+func handleNoteCreate(x *provider.Exchange) provider.Response {
+	text := checkNote(x)
+	if x.Failed() {
+		return errorResponse(x)
+	}
+	var body []byte
+	err := x.Records(func(r *provider.Records) (err error) {
+		body, err = putNote(r, Note{ID: r.NextID(""), Text: text})
+		return err
+	})
+	return noteResponse(x, "create", body, err)
+}
+```
+
+What the framework does:
+
+- Records belong to one namespace, one scenario and one entry. They start from `state:` and go back to it on a reset.
+- The writes of one `Records` call are kept together or not at all. They are dropped when the function returns an
+  error, when the request has an error finding, and when the scripted fault means the request never took effect. An
+  `accepted: true` attempt keeps them and loses the reply.
+- A dropped write is not an error. Render normally; the fault or your own rejection replaces the response.
+- `NextID` mints identifiers from a counter that is part of the state, so the same requests get the same identifiers
+  in every namespace. An empty prefix gives all digits.
+
+What you owe:
+
+- **Validate first, then write once.** A write claims the request's fault attempt, as `MintJob` does. Do not refuse the
+  request after a write was kept, do not stream the response, and do not call `Records` inside `Records`.
+- **Check the error.** Past `--max-records` you get `provider.ErrRecordLimit`, with the finding already journaled.
+  Answer with whatever your vendor says when it cannot store more.
+- **Do your own paging and filtering** over `List`, which is in insertion order.
+- **Never copy a stored value into a finding, a log line or the seed function's error.** Values are what the client
+  sent, unmasked, because the client reads them back.
+- **Record where each behaviour comes from.** A golden pins one response. It cannot say "an updated note keeps its
+  place in the list". Add one `behaviours:` entry to `provenance.yaml` per rule by which a write changes a later read,
+  with its documentation URL and the date you read it, and one test that sends the requests and checks the answer.
+  `ValidateProfile` fails a stateful profile that lists none. It cannot tell whether your list is complete.
 
 ### Async jobs
 

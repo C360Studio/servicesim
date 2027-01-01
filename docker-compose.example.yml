@@ -39,6 +39,9 @@ services:
       # one namespace may hold. Same rule as --max-namespaces, one level
       # down: a create beyond the bound is refused, never evicted.
       - --max-jobs=256
+      # Bounds the records a stateful profile keeps per namespace. No profile in
+      # this image is stateful; one you compose yourself may be.
+      - --max-records=1024
 
     volumes:
       # Read-only, because Servicesim never writes here and a simulator that

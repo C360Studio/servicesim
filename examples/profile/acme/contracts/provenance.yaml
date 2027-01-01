@@ -79,3 +79,43 @@ goldens:
     note: >
       the request-validation refusal: errorResponse quotes the first error finding's own message, so this
       fixture is what pins that the wire text and the journal cannot drift apart.
+  - golden: acme-note-create.json
+    endpoint: POST /v1/notes
+    status: 200
+    kind: simulator-chosen
+    documentation_url: https://docs.acme.test/v1/notes
+    verified: "2026-08-17"
+    note: the created note, with the first identifier the seeded one does not use.
+  - golden: acme-note-update.json
+    endpoint: PUT /v1/notes/{id}
+    status: 200
+    kind: simulator-chosen
+    documentation_url: https://docs.acme.test/v1/notes
+    verified: "2026-08-17"
+    note: the whole note after the update.
+  - golden: acme-notes-list.json
+    endpoint: GET /v1/notes
+    status: 200
+    kind: simulator-chosen
+    documentation_url: https://docs.acme.test/v1/notes
+    verified: "2026-08-17"
+    note: the list after that create and that update, so it pins order as well as shape.
+# One entry per rule by which a write changes a later read. A golden cannot say
+# these: it pins one response. TestAcmeNotesReadAfterWrite exercises the first three.
+behaviours:
+  - rule: A created note is last in the list.
+    kind: simulator-chosen
+    documentation_url: https://docs.acme.test/v1/notes
+    verified: "2026-08-17"
+  - rule: An updated note keeps its identifier and its place in the list.
+    kind: simulator-chosen
+    documentation_url: https://docs.acme.test/v1/notes
+    verified: "2026-08-17"
+  - rule: A note that was never created cannot be updated; the answer is 404 and nothing changes.
+    kind: simulator-chosen
+    documentation_url: https://docs.acme.test/v1/notes
+    verified: "2026-08-17"
+  - rule: A request that omits text changes nothing.
+    kind: simulator-chosen
+    documentation_url: https://docs.acme.test/v1/notes
+    verified: "2026-08-17"

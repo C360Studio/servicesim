@@ -51,6 +51,7 @@ func Conform(tb testing.TB, fsys fs.FS) {
 	subtest(tb, "SpecBlockIsWellFormed", func(tb testing.TB) { checkSpecBlockIsWellFormed(tb, fsys) })
 	subtest(tb, "ProviderVerifiedIsAtLeastEveryEntry", func(tb testing.TB) { checkProviderVerifiedIsAtLeastEveryEntry(tb, fsys) })
 	subtest(tb, "APIVersionPresentIffFromSpec", func(tb testing.TB) { checkAPIVersionPresentIffFromSpec(tb, fsys) })
+	subtest(tb, "BehavioursAreComplete", func(tb testing.TB) { checkBehavioursAreComplete(tb, fsys) })
 	subtest(tb, "ReadRejectsNonBareNames", func(tb testing.TB) { checkReadRejectsNonBareNames(tb, fsys) })
 	subtest(tb, "FSHoldsOnlyGoldensAndProvenance", func(tb testing.TB) { checkFSHoldsOnlyGoldensAndProvenance(tb, fsys) })
 }
@@ -315,6 +316,37 @@ func checkProviderVerifiedIsAtLeastEveryEntry(tb testing.TB, fsys fs.FS) {
 		if record.Verified > parsed.Verified {
 			tb.Errorf("%s: verified %q is newer than the provider-level verified %q",
 				record.Golden, record.Verified, parsed.Verified)
+		}
+	}
+}
+
+// checkBehavioursAreComplete holds each `behaviours:` entry to what a golden's
+// record is held to. Whether a profile owes any is not knowable from a bundle:
+// testkit.ValidateProfile asks that, because it can see whether the profile is
+// stateful.
+func checkBehavioursAreComplete(tb testing.TB, fsys fs.FS) {
+	tb.Helper()
+
+	parsed, err := loadProvenanceFile(fsys)
+	if err != nil {
+		tb.Errorf("%v", err)
+		return
+	}
+	for i, b := range parsed.Behaviours {
+		at := fmt.Sprintf("behaviours[%d]", i)
+		if strings.TrimSpace(b.Rule) == "" {
+			tb.Errorf("%s: no rule saying what a client observes", at)
+		}
+		if b.Kind != VendorDocumented && b.Kind != SimulatorChosen {
+			tb.Errorf("%s: kind %q is neither %q nor %q", at, b.Kind, VendorDocumented, SimulatorChosen)
+		}
+		if !strings.HasPrefix(b.DocumentationURL, "https://") {
+			tb.Errorf("%s: documentation_url %q is not an https URL", at, b.DocumentationURL)
+		}
+		if _, err := time.Parse(time.DateOnly, b.Verified); err != nil {
+			tb.Errorf("%s: verified %q is not a YYYY-MM-DD date", at, b.Verified)
+		} else if b.Verified > parsed.Verified {
+			tb.Errorf("%s: verified %q is newer than the provider-level verified %q", at, b.Verified, parsed.Verified)
 		}
 	}
 }

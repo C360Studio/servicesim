@@ -1212,6 +1212,8 @@ func TestMaxJobsBoundsJobsPerNamespace(t *testing.T) {
 // docs/design/async-jobs.md §8 item 2: the constraint is emitted
 // unconditionally, once, and names the two things a reader needs — what is
 // per-process and where to read more.
+//
+// spec: entity-state / Isolated records
 func TestSingleReplicaWarningIsAnnouncedOnceAtStartup(t *testing.T) {
 	t.Parallel()
 
@@ -1222,7 +1224,7 @@ func TestSingleReplicaWarningIsAnnouncedOnceAtStartup(t *testing.T) {
 	require.Equal(t, 1, strings.Count(logs.String(), "servicesim.single_replica_required"),
 		"the single-replica constraint belongs in the startup log exactly once")
 	require.Contains(t, logs.String(), "docs/troubleshooting.md")
-	require.Contains(t, logs.String(), "namespace lane state, turn cursors and async job records are per-process",
+	require.Contains(t, logs.String(), "namespace lane state, turn cursors, async job records and entity state are per-process",
 		"the hint must name what is per-process, not only where to route around it")
 	require.Contains(t, logs.String(), "/n/<namespace>")
 

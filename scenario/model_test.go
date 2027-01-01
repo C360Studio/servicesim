@@ -232,6 +232,8 @@ providers:
 // value, is stripped from the projection body — which only a case arm does. A
 // key added to the slice without an arm, or to neither, fails here instead of
 // reaching a provider as a response field.
+//
+// spec: entity-state / Declared starting state
 func TestReservedEnvelopeKeysEachHaveACaseArm(t *testing.T) {
 	t.Parallel()
 
@@ -245,6 +247,7 @@ func TestReservedEnvelopeKeysEachHaveACaseArm(t *testing.T) {
 		keyCreate:     "create: {fault: {attempts: [{status: 500}]}}",
 		keyCancel:     "cancel: {turns: [{respond: {}}]}",
 		keyBackground: "background: {turns: [{respond: {}}]}",
+		keyState:      "state: {tasks: []}",
 	}
 	if len(valid) != len(reservedEnvelopeKeys) {
 		t.Fatalf("this table covers %d keys and reservedEnvelopeKeys lists %d; keep them in step",

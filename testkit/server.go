@@ -14,6 +14,7 @@ import (
 
 	"github.com/c360studio/servicesim/internal/jobs"
 	"github.com/c360studio/servicesim/internal/journal"
+	"github.com/c360studio/servicesim/internal/records"
 	"github.com/c360studio/servicesim/provider"
 	"github.com/c360studio/servicesim/scenario"
 	"github.com/c360studio/servicesim/scenarios"
@@ -277,6 +278,19 @@ func NewJobs() Jobs {
 	return jobs.NewRegistry(jobs.Limits{})
 }
 
+// RecordStore is the entity state behind [provider.Exchange.Records]. It is
+// opaque here: a test reads records back through the vendor's own routes, as its
+// client does, and drops them with [Sim.Reset].
+type RecordStore = records.Store
+
+// NewRecords returns an entity-state store with the binary's default bound, for
+// a consumer building provider.Deps by hand around a stateful profile. [Start]
+// and [Handler] already wire one.
+//
+//	store := testkit.NewRecords()
+//	h := p.Handler(provider.Deps{Scenario: s, Faults: set.Faults(s), Records: store})
+func NewRecords() *RecordStore { return records.NewStore(0) }
+
 // defaultJournalCapacity is how many entries a Sim retains before the oldest is
 // dropped. It matches the binary's default so a test and a container disagree
 // about nothing.
@@ -444,6 +458,7 @@ type Sim struct {
 	journal  *journal.Ring
 	faults   provider.Faults
 	jobs     *jobs.Registry
+	records  *records.Store
 
 	// names is the enabled provider set in stable order. handlers and servers are
 	// written once during construction and only read afterwards.
@@ -571,6 +586,7 @@ func build(tb testing.TB, force []provider.Name, opts []Option) *Sim {
 		}),
 		faults:               set.Faults(sc),
 		jobs:                 jobs.NewRegistry(jobs.Limits{}),
+		records:              records.NewStore(0),
 		names:                enabled(tb, requested, available),
 		handlers:             map[provider.Name]http.Handler{},
 		client:               newClient(),
@@ -586,6 +602,7 @@ func build(tb testing.TB, force []provider.Name, opts []Option) *Sim {
 		DelayMode:       o.delayMode,
 		Logger:          slog.New(slog.DiscardHandler),
 		Jobs:            s.jobs,
+		Records:         s.records,
 		CredentialNames: credentialNames,
 	}
 	for _, name := range s.names {
@@ -835,6 +852,9 @@ func (s *Sim) Reset() {
 	// that reuses one Sim across phases, which is exactly when it happens. Every
 	// surface that resets fault counters resets jobs alongside them.
 	s.jobs.Reset()
+
+	// Entity state goes back to the scenario's starting records.
+	s.records.Reset()
 }
 
 // Close stops every server. [Start] and the handler constructors already register

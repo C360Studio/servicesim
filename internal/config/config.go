@@ -48,6 +48,10 @@ const (
 	// the cost of a dependency this package does not otherwise need.
 	DefaultMaxJobs = 256
 
+	// DefaultMaxRecords bounds the entity-state records one namespace holds. It
+	// matches records.DefaultMaxRecords, checked the same way.
+	DefaultMaxRecords = 1024
+
 	// ScenarioDirDefault is the scenario name in --scenario-dir that serves a
 	// request carrying no /x/<scenario> prefix. See [DefaultScenarioEntry] for
 	// the full rule, which also covers a directory holding one scenario under
@@ -191,6 +195,11 @@ type Config struct {
 	// MaxNamespaces: zero would refuse every create.
 	MaxJobs int
 
+	// MaxRecords bounds the entity-state records one namespace holds, across
+	// every stateful entry. A write past it is refused, never made room for. At
+	// least 1, for the same reason as MaxJobs.
+	MaxRecords int
+
 	// JournalCapacity is the maximum number of retained journal entries. Zero
 	// disables retention.
 	JournalCapacity int
@@ -273,6 +282,7 @@ var bindings = []binding{
 	{"providers", "SERVICESIM_PROVIDERS"},
 	{"max-namespaces", "SERVICESIM_MAX_NAMESPACES"},
 	{"max-jobs", "SERVICESIM_MAX_JOBS"},
+	{"max-records", "SERVICESIM_MAX_RECORDS"},
 	{"journal-capacity", "SERVICESIM_JOURNAL_CAPACITY"},
 	{"max-request-bytes", "SERVICESIM_MAX_REQUEST_BYTES"},
 	{"max-journal-body-bytes", "SERVICESIM_MAX_JOURNAL_BODY_BYTES"},
@@ -308,6 +318,7 @@ type raw struct {
 	providers           string
 	maxNamespaces       int
 	maxJobs             int
+	maxRecords          int
 	journalCapacity     int
 	maxRequestBytes     int64
 	maxJournalBodyBytes int
@@ -362,6 +373,8 @@ func newFlagSet(r *raw, set *provider.Set) *flag.FlagSet {
 		"maximum number of live namespaces")
 	flags.IntVar(&r.maxJobs, "max-jobs", DefaultMaxJobs,
 		"maximum live async jobs per namespace")
+	flags.IntVar(&r.maxRecords, "max-records", DefaultMaxRecords,
+		"maximum entity-state records per namespace")
 	flags.IntVar(&r.journalCapacity, "journal-capacity", DefaultJournalCapacity,
 		"maximum retained journal entries (0 disables retention)")
 	flags.Int64Var(&r.maxRequestBytes, "max-request-bytes", DefaultMaxRequestBytes,
@@ -502,6 +515,7 @@ func assemble(set *provider.Set, r raw, provided map[string]bool) (Config, error
 		ScenarioDir:         strings.TrimSpace(r.scenarioDir),
 		MaxNamespaces:       r.maxNamespaces,
 		MaxJobs:             r.maxJobs,
+		MaxRecords:          r.maxRecords,
 		JournalCapacity:     r.journalCapacity,
 		MaxRequestBytes:     r.maxRequestBytes,
 		MaxJournalBodyBytes: r.maxJournalBodyBytes,
@@ -671,6 +685,9 @@ func (c Config) validate() error {
 	// unexplained refusal on the process's very first create.
 	if c.MaxJobs < 1 {
 		return fmt.Errorf("--max-jobs: must be at least 1, got %d", c.MaxJobs)
+	}
+	if c.MaxRecords < 1 {
+		return fmt.Errorf("--max-records: must be at least 1, got %d", c.MaxRecords)
 	}
 	if c.JournalCapacity < 0 {
 		return fmt.Errorf("--journal-capacity: must not be negative, got %d", c.JournalCapacity)
