@@ -13,6 +13,7 @@ import (
 
 	"github.com/c360studio/servicesim/internal/jobs"
 	"github.com/c360studio/servicesim/internal/journal"
+	"github.com/c360studio/servicesim/internal/records"
 	"github.com/c360studio/servicesim/internal/wire"
 	"github.com/c360studio/servicesim/provider"
 	"github.com/c360studio/servicesim/scenario"
@@ -43,11 +44,17 @@ type Deps struct {
 	// /__admin/jobs lists. It must be the same instance every provider's
 	// Deps.Jobs holds, or a reset drops records no handler consults — the same
 	// rule as Journal and Faults, and the reason is the same one that makes
-	// this a three-store reset rather than two: a job's poll cursor IS a fault
+	// this part of the reset at all: a job's poll cursor IS a fault
 	// attempt counter (docs/design/async-jobs.md §7.3), so cursors dropped
 	// without the records they identify collide the next create with a record
 	// still live.
 	Jobs jobs.Store
+
+	// Records is the entity state /__admin/reset drops. It must be the instance
+	// every provider's Deps.Records holds. Nothing here reads it: its values are
+	// what clients sent, unredacted, so no admin response may carry one
+	// (AGENTS.md house rule 4).
+	Records *records.Store
 
 	// Scenario is the loaded, validated, resolved corpus /__admin/scenario
 	// describes.
@@ -86,6 +93,9 @@ func (d Deps) normalized() Deps {
 		// and for the same reason: two Sims in parallel subtests must not resolve
 		// job identifiers out of one another's registry.
 		d.Jobs = jobs.NewRegistry(jobs.Limits{})
+	}
+	if d.Records == nil {
+		d.Records = records.NewStore(0)
 	}
 	if d.Scenario == nil {
 		d.Scenario = scenario.Empty()
@@ -311,26 +321,27 @@ const (
 		"was reset; resetting everything requires ?all=true"
 )
 
-// resetAll drops every namespace: all journal entries, every fault counter and
-// every job record. Do not reorder: see [Deps.resetNamespace] for why the
+// resetAll drops every namespace: all journal entries, every fault counter,
+// every job record and all entity state. Do not reorder: see [Deps.resetNamespace] for why the
 // scoped path cannot go jobs-first, and this path mirrors it so the two
 // spellings of reset behave the same way relative to each other.
 func (d Deps) resetAll(w http.ResponseWriter) {
 	d.Journal.Reset()
 	d.Faults.Reset()
 	d.Jobs.Reset()
+	d.Records.Reset()
 	d.Logger.Info("admin.reset",
 		slog.String("scenario", d.Scenario.Name),
 		slog.String("scope", "all"),
-		slog.String("hint", "every namespace's journal entries, fault counters and job records were cleared"))
+		slog.String("hint", "every namespace's journal entries, fault counters, job records and entity state were cleared"))
 
 	writeJSON(w, http.StatusOK, statusResponse{Status: "reset"}, false)
 }
 
-// resetNamespace drops one namespace's journal entries, fault counters and job
-// records, leaving every other namespace untouched.
+// resetNamespace drops one namespace's journal entries, fault counters, job
+// records and entity state, leaving every other namespace untouched.
 //
-// A surface that can scope only some of the three state stores scopes none of
+// A surface that can scope only some of the state stores scopes none of
 // them. A half-scoped reset — an empty journal beside a cursor still mid-plan,
 // or a cursor reset with the job record it identifies left live — is worse than
 // a refusal, because the next request in that namespace is served wrong state
@@ -361,6 +372,7 @@ func (d Deps) resetNamespace(w http.ResponseWriter, namespace string) {
 	}
 	scoped.ResetIn(namespace)
 	d.Jobs.ResetIn(namespace)
+	d.Records.ResetIn(namespace)
 
 	// The namespace is safe to log and to echo: it survived ValidNamespace, so it
 	// is at most 64 characters of [A-Za-z0-9_-] with no separator, no control
@@ -369,7 +381,7 @@ func (d Deps) resetNamespace(w http.ResponseWriter, namespace string) {
 		slog.String("scenario", d.Scenario.Name),
 		slog.String("scope", "namespace"),
 		slog.String("namespace", namespace),
-		slog.String("hint", "one namespace's journal entries, fault counters and job records were cleared"))
+		slog.String("hint", "one namespace's journal entries, fault counters, job records and entity state were cleared"))
 
 	writeJSON(w, http.StatusOK, statusResponse{Status: "reset", Namespace: namespace}, false)
 }

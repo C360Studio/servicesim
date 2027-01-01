@@ -57,8 +57,8 @@ type Exchange struct {
 	decision FaultDecision
 	claimed  bool
 
-	// recordable records that the handler called MintJob or CancelJob — a request
-	// whose attempt decides whether job state is written — so Handle can tell an
+	// recordable records that the handler called MintJob or CancelJob, or wrote
+	// through Records — a request whose attempt decides whether state is written — so Handle can tell an
 	// `accepted` attempt claimed by such a request from one claimed by a request
 	// that writes nothing (CodeAcceptedUnreachable). It says the operation ran,
 	// not that it wrote anything: a refused create is reported as a rejection, and
@@ -88,6 +88,12 @@ type Exchange struct {
 	errorBody   func(Refusal) []byte
 	defaultAuth scenario.AuthMode
 	kind        string
+
+	// stateful is the profile's Stateful map, installed with the three fields
+	// above so [Exchange.Records] can tell whether this entry opted in, and how
+	// it is seeded. inRecords is set while a transaction runs.
+	stateful  map[string]func(*scenario.ProviderEntry, *Records) error
+	inRecords bool
 }
 
 // Lane returns the state lane this request was resolved into: its namespace, the

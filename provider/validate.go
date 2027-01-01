@@ -2,9 +2,11 @@ package provider
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
+	"github.com/c360studio/servicesim/internal/records"
 	"github.com/c360studio/servicesim/scenario"
 )
 
@@ -40,6 +42,20 @@ const CodeBackgroundUnsupported = "scenario.provider.background_unsupported"
 // it. A `background:` block that is itself rejected takes its `cancel:` with
 // it, under [CodeBackgroundUnsupported] alone.
 const CodeBackgroundCancelUnsupported = "scenario.provider.background_cancel_unsupported"
+
+// Finding codes a `state:` block draws at load.
+const (
+	// CodeStateUnsupported is raised for a `state:` block on an entry whose
+	// profile names no seed function for it in [Profile.Stateful]. It is an
+	// ERROR for the reason [CodeCancelUnsupported] is: nothing would read the
+	// block, and its author would believe the records were there.
+	CodeStateUnsupported = "scenario.provider.state_unsupported"
+
+	// CodeStateInvalid is raised when the profile's seed function refuses a
+	// `state:` block. It is an ERROR, found at startup by running the seed once
+	// against a scratch store.
+	CodeStateInvalid = "scenario.provider.state_invalid"
+)
 
 // CodeTurnRouteUnknown is the finding raised for a `when.route:` naming a route
 // the provider kind does not serve. It is an ERROR, not a warning: a turn whose
@@ -152,6 +168,7 @@ func ValidateScenario(s *scenario.Scenario, handlers map[string]Validator) []sce
 			kind = e.Name
 		}
 		v, ok := handlers[kind]
+		v, seed := unmarkStateful(v)
 		v, canCancel, canBackground, canBackgroundCancel := unmark(v)
 		if !ok || v == nil {
 			e.Implemented = false
@@ -197,6 +214,7 @@ func ValidateScenario(s *scenario.Scenario, handlers map[string]Validator) []sce
 					name, kind),
 			})
 		}
+		findings = append(findings, validateState(e, kind, seed)...)
 		// background.turns and background.cancel.turns are deliberately not
 		// route-checked here: see Profile.Backgroundable for why the opted-in
 		// profile's validator owns them.
@@ -213,7 +231,48 @@ func ValidateScenario(s *scenario.Scenario, handlers map[string]Validator) []sce
 	return findings
 }
 
-// unmark strips the opt-in marks [Set.Validators] wraps a validator in, in
+// unmarkStateful strips the stateful mark, which [Set.Validators] always puts
+// outermost, and returns the seed function it carries — nil for an entry that
+// did not opt in and for one that opted in without a seed, which refuse a
+// `state:` block alike.
+func unmarkStateful(v Validator) (Validator, func(*scenario.ProviderEntry, *Records) error) {
+	if m, ok := v.(stateful); ok {
+		return m.Validator, m.seed
+	}
+	return v, nil
+}
+
+// validateState rejects a `state:` block nothing would read, and otherwise runs
+// the seed once against a scratch store so a bad block fails at startup.
+//
+// The scratch store has no bound: the configured one is not known here, and a
+// seed larger than it is refused on the first request instead, as
+// [CodeStateLimitReached].
+func validateState(
+	e *scenario.ProviderEntry, kind string, seed func(*scenario.ProviderEntry, *Records) error,
+) []scenario.Finding {
+	if e.State == nil {
+		return nil
+	}
+	finding := scenario.Finding{Severity: scenario.SeverityError, Path: "providers." + e.Name + ".state"}
+	if seed == nil {
+		finding.Code = CodeStateUnsupported
+		finding.Message = fmt.Sprintf("entry %q declares a state: block, but provider kind %q starts from no "+
+			"declared records, so the block could never take effect; remove it, or move it to an entry whose "+
+			"profile reads one (provider.Profile.Stateful)", e.Name, kind)
+		return []scenario.Finding{finding}
+	}
+	err := records.NewStore(math.MaxInt).Do(records.Scope{}, seedFunc(seed, e),
+		func(*records.Tx) error { return nil }, func() bool { return false })
+	if err == nil {
+		return nil
+	}
+	finding.Code = CodeStateInvalid
+	finding.Message = fmt.Sprintf("provider kind %q refused this starting state: %v", kind, err)
+	return []scenario.Finding{finding}
+}
+
+// unmark strips the other opt-in marks [Set.Validators] wraps a validator in, in
 // whichever order they nest, and reports which were present. What it returns
 // is the profile's own validator, so an optional interface it implements — a
 // RouteLister — is visible again.

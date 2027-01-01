@@ -373,9 +373,9 @@ func Handle(d Deps, p Name, route Route, h Handler) http.HandlerFunc {
 		}
 		dec := x.decision
 
-		// An `accepted` attempt keeps the job its request created, or the cancel
-		// its request recorded, so it means something only on a request that
-		// mints or cancels. Load cannot tell which routes do — the attempt is
+		// An `accepted` attempt keeps the job its request created, the cancel it
+		// recorded or the records it wrote, so it means something only on a
+		// request that does one of those. Load cannot tell which routes do — the attempt is
 		// validated in isolation — so the claim is judged here, where the handler
 		// has already run. Only the modifier is unreachable: the attempt itself is
 		// left in place and applies below as an ordinary fault. A rejected
@@ -384,9 +384,9 @@ func Handle(d Deps, p Name, route Route, h Handler) http.HandlerFunc {
 		if a := dec.Attempt; a != nil && a.Accepted && !x.recordable {
 			x.Fail(CodeAcceptedUnreachable, "",
 				"fault attempt %d on key %q is marked accepted, but this request neither created a job nor recorded a "+
-					"cancel; accepted keeps what a create or a cancel wrote, so it has nothing to keep here and the "+
-					"attempt applies as an ordinary fault; put it on the plan of a route that mints a job (an async "+
-					"create) or cancels one, or remove accepted",
+					"cancel nor wrote a record; accepted keeps what such a request wrote, so it has nothing to keep here and "+
+					"the attempt applies as an ordinary fault; put it on the plan of a route that mints a job (an async "+
+					"create), cancels one or writes entity state, or remove accepted",
 				dec.Index, dec.Key)
 		}
 

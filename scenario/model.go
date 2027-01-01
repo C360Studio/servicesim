@@ -111,6 +111,7 @@ const (
 	keyCreate     = "create"
 	keyCancel     = "cancel"
 	keyBackground = "background"
+	keyState      = "state"
 )
 
 // reservedEnvelopeKeys are the provider-block keys stripped before what remains
@@ -123,6 +124,7 @@ const (
 // because the slice reads as if it were the definition.
 var reservedEnvelopeKeys = []string{
 	keyKind, keyAuth, keyValidation, keyFault, keyTurns, keyTurnKey, keyCreate, keyCancel, keyBackground,
+	keyState,
 }
 
 // Providers is an open registry keyed by provider name. It is deliberately not
@@ -209,6 +211,15 @@ type ProviderEntry struct {
 	// a profile whose entry has no background lifecycle rejects the block at
 	// load.
 	Background *BackgroundPolicy
+
+	// State is the undecoded `state:` block: the records a stateful entry starts
+	// with, in a shape only its profile knows. Nil means the scenario declares
+	// none.
+	//
+	// scenario decodes it on ANY entry, for the reason it decodes Cancel on any;
+	// a profile that does not name the entry in provider.Profile.Stateful has
+	// the block rejected at load.
+	State *yaml.Node
 
 	// TurnKey declares what the turn cursor is keyed on. Empty means ["route"].
 	TurnKey TurnKey
@@ -808,6 +819,8 @@ func decodeProviderEntry(name string, node *yaml.Node) (*ProviderEntry, error) {
 				return nil, err
 			}
 			entry.Background = background
+		case keyState:
+			entry.State = val
 		case keyFault:
 			faultNode = val
 		case keyTurns:
