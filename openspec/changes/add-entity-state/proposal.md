@@ -2,7 +2,7 @@
 
 Track: design. Issue: #40.
 
-Approved-by:
+Approved-by: Coby (2027-01-01) sha256:ddd4a38bcbb3
 
 ## Decisions you are making by approving
 
