@@ -32,11 +32,12 @@ closes the question.
 ## Before you push
 
 ```bash
-task check
+task verify
 ```
 
-That is exactly what CI gates on: `gofmt`, `go vet`, revive, the live-host guard, the docs guard, markdownlint,
-race tests, the image build and the container smoke test. A green `task check` should mean a green CI.
+That is exactly what CI gates on: the agent harness checks (`task tools:ateam` installs them once per clone),
+`gofmt`, `go vet`, revive, the live-host guard, the docs guard, markdownlint, race tests, the image build and the
+container smoke test. A green `task verify` should mean a green CI.
 
 revive runs with `warningCode = 1`, so warnings fail. In practice: a doc comment on every exported symbol beginning
 with the symbol's name, a package comment in `doc.go` only, capitalised initialisms (`ID`, `URL`, `API`, `JSON`,
@@ -178,7 +179,7 @@ failing test or a failing guard, but not always — `image-smoke.sh` and the doc
 | `scenarios/scenarios_test.go` | `implementedProviders` — still a hand-kept list, so this cross-check knows which entries every built-in must declare; `documentedProjectionKeys` is now derived from `profiles.Reference()` and needs nothing from you |
 | `scripts/image-smoke.sh` | a request against your listener under criterion 2 — the per-provider journal loop is derived from `--print-ports` and will demand a journal entry for your profile whether or not you add one |
 | `Dockerfile`, `docker-compose.example.yml` | `EXPOSE`, the port map, and the `*_BASE_URL`/`*_API_KEY` rows — check these against `bin/servicesim --print-ports`, which is the source of truth even though the files themselves stay hand-written (the smoke probes are not generated either — see `docs/proposals/framework-seam.md`, "Risks and what is deliberately NOT exported") |
-| Documents | the listener/port/base-URL tables in `README.md`, `docs/troubleshooting.md`, `docs/architecture-and-implementation-plan.md`, `CLAUDE.md`'s diagram; `docs/scenario-schema.md`'s entry-name list **and** a projection-body section for your keys; `contracts/README.md`'s index row now carries the `METHOD /path` |
+| Documents | the listener/port/base-URL tables in `README.md`, `docs/troubleshooting.md`, `docs/architecture-and-implementation-plan.md`, `AGENTS.md`'s diagram; `docs/scenario-schema.md`'s entry-name list **and** a projection-body section for your keys; `contracts/README.md`'s index row now carries the `METHOD /path` |
 
 The docs guard (`scripts/check-docs.sh`) reads every backticked `METHOD /path` in the scanned docs as a route
 claim (checked against `servicesim --print-routes`), every `builtin:<name>` as a scenario name, every backticked
@@ -195,7 +196,7 @@ the code are half-updated; that is what it is for.
 - [ ] Add a worked consumer under `examples/` — a compiled, CI-run test file is the one piece of documentation that
       cannot rot (`examples/mcp_test.go` is the shape).
 - [ ] Write the design record under `docs/design/` (what shipped; Go blocks illustrative; the code wins).
-- [ ] `task check` — as a plain command, reading the real exit code.
+- [ ] `task verify` — as a plain command, reading the real exit code.
 
 ## Changing an existing wire shape
 

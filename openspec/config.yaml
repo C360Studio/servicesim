@@ -1,0 +1,13 @@
+schema: spec-driven
+
+rules:
+  proposal:
+    - "Open with a '## Decisions you are making by approving' section: first the line 'Approving accepts the recommended option of each decision unless you name another.', then one bullet per decision saying in plain words what triggers it and what changes for the user, with no identifiers or constants."
+    - "Stay under 60 lines; ateam state spec-check warns past the limit, and fails a change with a design.md whose proposal has no decision bullet."
+  design:
+    - "Write design.md only on the design track (.agents/protocol.md § 2 Clarify); a quick-track change has none."
+    - "Context is an inventory of file:line claims you opened in this session, not remembered; run git log -S before calling anything dead."
+    - "Each Decision names at least two options with cost, blast radius, and what each forecloses, marks the recommended one, plus the adopter seam: what a developer who never opened this file must know, and what happens if they do nothing."
+    - "Mark each Open Question that needs an owner ruling as such and name the recommended answer; a question that would change specs, approach, or tasks is resolved before tasks."
+    - "Each task in tasks.md carries its file:line premise and its acceptance check."
+    - "Stay under 120 lines; ateam state spec-check warns past the limit."

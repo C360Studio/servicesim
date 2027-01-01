@@ -107,19 +107,20 @@ tasks:
 
   lint:fmt:
     desc: Fail if any file needs gofmt
-    # gofmt is a filesystem walk, not a module-aware tool, so `gofmt -l .`
-    # already reaches examples/profile with no extra step — unlike lint:vet
-    # and lint:revive, which stop at a nested go.mod.
+    # git's file list, not `gofmt -l .`: gofmt walks the filesystem and would
+    # descend into .worktrees/, failing on another branch's half-written files.
+    # The list still reaches examples/profile, unlike lint:vet and lint:revive,
+    # which stop at a nested go.mod.
     cmds:
       - |
-        out=$(gofmt -l .)
+        out=$(git ls-files -co --exclude-standard -- '*.go' | xargs gofmt -l)
         if [ -n "$out" ]; then echo "needs gofmt:"; echo "$out"; exit 1; fi
         echo "gofmt clean"
 
   fmt:
     desc: Format all Go files in place
     cmds:
-      - gofmt -w .
+      - git ls-files -co --exclude-standard -- '*.go' | xargs gofmt -w
 
   lint:revive:
     desc: Run revive at the version pinned by go.mod's tool directive, including examples/profile's own module
@@ -153,7 +154,7 @@ tasks:
   lint:md:
     desc: Lint markdown (requires markdownlint-cli2)
     cmds:
-      - npx --yes markdownlint-cli2 "**/*.md" "#node_modules"
+      - npx --yes markdownlint-cli2 "**/*.md"
 
   # --------------------------------------------------------------------------
   # Container
@@ -198,12 +199,69 @@ tasks:
   # --------------------------------------------------------------------------
 
   check:
-    desc: Everything CI gates on — lint, race tests, build, image smoke test
+    desc: The product half of verify — lint, race tests, build, image smoke test
     cmds:
       - task: lint
       - task: test
       - task: build
       - task: image:smoke
+
+  verify:
+    desc: The pre-push gate — `task check` plus the ateam harness checks
+    cmds:
+      - task: ateam:doctor
+      - task: spec:check
+      - task: test:spec
+      - task: check
+
+  # --------------------------------------------------------------------------
+  # Agent harness (ateam)
+  # --------------------------------------------------------------------------
+
+  tools:ateam:
+    desc: Install the ateam release pinned in .agents/ateam.json into .tools/bin
+    # Scoped to this task: a global dynamic var runs for every target, so `task
+    # build` would need jq.
+    vars:
+      # The pin lives in .agents/ateam.json, where ateam's own doctor reads it. The
+      # binary goes into the MAIN checkout's .tools/bin so linked worktrees share it.
+      ATEAM_VERSION:
+        sh: jq -r .ateam_version .agents/ateam.json
+      ATEAM_BIN_DIR:
+        sh: echo "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.tools/bin"
+    status:
+      - '"{{.ATEAM_BIN_DIR}}/ateam" version 2>/dev/null | grep -q "ateam {{.ATEAM_VERSION}} "'
+    cmds:
+      - GOBIN="{{.ATEAM_BIN_DIR}}" GOTOOLCHAIN=auto go install github.com/c360studio/ateam/cmd/ateam@{{.ATEAM_VERSION}}
+
+  ateam:doctor:
+    desc: Check hooks, MCP, skills, AGENTS.md and the rule index for drift
+    cmds:
+      - scripts/ateam doctor --check
+
+  merge:check:
+    desc: Run the merge gate on one pull request — task merge:check -- <n>. Reads GitHub, so not in verify
+    cmds:
+      - scripts/ateam review gate --required-checks "CI Status Check,Merge check" {{.CLI_ARGS}}
+
+  spec:check:
+    desc: Validate OpenSpec changes and specs, their approvals and holds
+    cmds:
+      - scripts/ateam state spec-check
+
+  spec:queue:
+    desc: Show in-flight OpenSpec changes with their holds and approval digests
+    cmds:
+      - scripts/ateam state spec-queue
+
+  test:spec:
+    desc: Check that Go tests new or changed since origin/main cite a spec requirement
+    cmds:
+      - scripts/ateam test-spec --base "${TEST_SPEC_BASE:-origin/main}"
+
+  # --------------------------------------------------------------------------
+  # Housekeeping
+  # --------------------------------------------------------------------------
 
   tidy:
     desc: Tidy go.mod and verify it is unchanged afterwards

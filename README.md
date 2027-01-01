@@ -737,7 +737,7 @@ a profile written today should expect to follow a release note once.
 |---|---|
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Start here: the pre-push gate, lint expectations, and how to add a reference profile here (writing one in your own repository is [`docs/building-a-profile.md`](docs/building-a-profile.md), and needs no PR here). |
 | [`docs/adopter-backlog.md`](docs/adopter-backlog.md) | What is being built next, why, in what order, and the decisions already settled. |
-| [`CLAUDE.md`](CLAUDE.md) | The house rules — determinism, redaction, fail-closed, the dependency budget. |
+| [`AGENTS.md`](AGENTS.md) | The house rules — determinism, redaction, fail-closed, the dependency budget. |
 | [`docs/design/package-design.md`](docs/design/package-design.md) | The Go design of record: packages, import levels, the reasoning behind each seam (Go blocks illustrative). |
 | [`docs/design/extended-surfaces.md`](docs/design/extended-surfaces.md) | Addendum: the Agent surface, the open provider registry, the turn model. |
 | [`docs/design/async-jobs.md`](docs/design/async-jobs.md) | The async create-then-poll design: job lifecycle, lanes, fault budgets. |
@@ -759,7 +759,8 @@ sections it superseded carry a dated "Superseded in part by Phase 10 (2026-08-17
 ## Working on Servicesim
 
 ```bash
-task check   # everything CI gates on: lint, race tests, build, image smoke test
+task tools:ateam   # once per clone: the pinned agent harness that verify checks
+task verify        # everything CI gates on: harness checks, lint, race tests, build, image smoke test
 task test    # go test -race -count=1 ./...
 task lint    # vet, gofmt, revive, live-host guard, docs guard, markdownlint
 task build   # bin/servicesim

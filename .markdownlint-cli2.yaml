@@ -1,0 +1,10 @@
+# Rules are in .markdownlint.yaml. Ignored here, so `task lint:md` and CI agree:
+# files ateam generates (and doctor checks for drift), and other worktrees.
+ignores:
+  - "node_modules"
+  - ".agents/README.md"
+  - ".agents/protocol.md"
+  - ".agents/contracts"
+  - ".agents/skills"
+  - ".claude"
+  - ".worktrees"

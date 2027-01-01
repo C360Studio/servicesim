@@ -62,7 +62,7 @@ trap 'rm -rf "$tmp"' EXIT
 # here so the next rename does not discover them by surprise. `docs/*.md` is
 # non-recursive, so docs/proposals/ is out of scope: a proposal is read as a
 # dated snapshot of what was intended, and one that still names a symbol the
-# implementation renamed is telling the truth about its own moment. CLAUDE.md
+# implementation renamed is telling the truth about its own moment. AGENTS.md
 # is out of scope because it is instructions to an agent rather than a claim
 # about the binary's surface. Both name real symbols today, checked by hand;
 # neither is protected against the next rename.
