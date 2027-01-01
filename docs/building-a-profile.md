@@ -31,7 +31,7 @@ example; this guide is its narration.
 
 ## What a profile is
 
-`CLAUDE.md` says it in one sentence: a profile is *a verified vendor contract plus deterministic scenarios, added the
+`AGENTS.md` says it in one sentence: a profile is *a verified vendor contract plus deterministic scenarios, added the
 way the shipped profiles were, not free-form request/response configuration*. Out of tree, "the way the shipped
 profiles were" means one thing concretely: `testkit.ValidateProfile` and `contracts.Conform` run in your own CI, over
 your own `provider.Profile` and your own embedded contract bundle, and pass. There is no registration step in this
@@ -1386,7 +1386,7 @@ shape of this repository's own; its smoke probes are yours to write, as ours are
   predicate folded over an array of messages, and a response that projects a field from the request's own body are
   not expressible today (`docs/proposals/framework-seam.md`, risk 7). If your vendor needs one, it is a design
   question here, not a workaround there — record it against the backlog rather than encoding it in a handler.
-- **Ranking, relevance, realistic answers.** Out of scope for any profile, yours included (`CLAUDE.md`, "What
+- **Ranking, relevance, realistic answers.** Out of scope for any profile, yours included (`AGENTS.md`, "What
   Servicesim is not"). The value is determinism.
 
 And separately from what the framework declines to do, these are the things it leaves entirely to you with

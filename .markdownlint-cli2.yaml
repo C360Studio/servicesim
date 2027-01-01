@@ -2,6 +2,9 @@
 # files ateam generates (and doctor checks for drift), and other worktrees.
 ignores:
   - "node_modules"
-  - ".agents"
+  - ".agents/README.md"
+  - ".agents/protocol.md"
+  - ".agents/contracts"
+  - ".agents/skills"
   - ".claude"
   - ".worktrees"

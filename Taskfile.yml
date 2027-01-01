@@ -14,12 +14,6 @@ vars:
     sh: git describe --tags --always --dirty 2>/dev/null || echo dev
   COMMIT_SHA:
     sh: git rev-parse --short HEAD 2>/dev/null || echo unknown
-  # The pin lives in .agents/ateam.json, where ateam's own doctor reads it. The
-  # binary goes into the MAIN checkout's .tools/bin so linked worktrees share it.
-  ATEAM_VERSION:
-    sh: jq -r .ateam_version .agents/ateam.json
-  ATEAM_BIN_DIR:
-    sh: echo "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.tools/bin"
 
 tasks:
   default:
@@ -205,7 +199,7 @@ tasks:
   # --------------------------------------------------------------------------
 
   check:
-    desc: Everything CI gates on — lint, race tests, build, image smoke test
+    desc: The product half of verify — lint, race tests, build, image smoke test
     cmds:
       - task: lint
       - task: test
@@ -226,6 +220,15 @@ tasks:
 
   tools:ateam:
     desc: Install the ateam release pinned in .agents/ateam.json into .tools/bin
+    # Scoped to this task: a global dynamic var runs for every target, so `task
+    # build` would need jq.
+    vars:
+      # The pin lives in .agents/ateam.json, where ateam's own doctor reads it. The
+      # binary goes into the MAIN checkout's .tools/bin so linked worktrees share it.
+      ATEAM_VERSION:
+        sh: jq -r .ateam_version .agents/ateam.json
+      ATEAM_BIN_DIR:
+        sh: echo "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.tools/bin"
     status:
       - '"{{.ATEAM_BIN_DIR}}/ateam" version 2>/dev/null | grep -q "ateam {{.ATEAM_VERSION}} "'
     cmds:

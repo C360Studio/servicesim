@@ -188,7 +188,7 @@ The full protocol is [`.agents/protocol.md`](.agents/protocol.md) § 2.
 ## Commands
 
 ```bash
-task check          # everything CI gates on: lint, race tests, build, image smoke test
+task check          # lint, race tests, build, image smoke test
 task test           # go test -race -count=1 ./...
 task lint           # vet, gofmt, revive, live-host guard, docs guard, markdownlint
 task build          # bin/servicesim
