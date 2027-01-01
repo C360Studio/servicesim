@@ -66,7 +66,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          out=$("$ATEAM" review gate --awaiting "$PR_NUMBER")
+          # The shell is bash -e: a bare out=$(...) that fails would end the step
+          # before the gate's reason is printed.
+          out=$("$ATEAM" review gate --awaiting "$PR_NUMBER") || { rc=$?; printf '%s\n' "$out"; exit "$rc"; }
           printf '%s\n' "$out"
           printf '%s\n' "$out" | grep -xE 'awaiting=(true|false)' >> "$GITHUB_OUTPUT"
 
