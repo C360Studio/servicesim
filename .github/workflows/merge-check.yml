@@ -1,0 +1,119 @@
+name: Merge check
+
+# The ateam merge gate. A pull request that changes code needs implemented-by:
+# and reviewed-by: lines in its description, an approving review record naming
+# one of its commits, and no open class:flake issue (.agents/protocol.md, 4).
+# It is separate from CI because it reruns on `edited`, which is how the
+# reviewer's description edit reaches it, without rerunning the test suite.
+#
+# The ateam version below is also in .agents/ateam.json; bump both. It cannot be
+# read from there: these jobs check out the base commit, so the pull request
+# that first adds the pin would find no file.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+# One run per pull request at a time, queued, never cancelled: a cancelled Merge check would sit beside the passing one
+# at the same head (ateam #87), and the queued latest event reads the forge after every earlier run finished.
+concurrency:
+  group: merge-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # The awaiting probe (ateam #262, #359): reads the pull request through the API, as the merge check does, and answers
+  # awaiting=true only for a code pull request with no reviewed-by: line and no successful Merge check already at its
+  # head, the one pass a skip could leave standing. It reads the forge when it runs, so a rerun sees that moment.
+  awaiting:
+    name: Merge check probe
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      # The head's Merge check check run (ateam #359).
+      checks: read
+    outputs:
+      awaiting: ${{ steps.probe.outputs.awaiting }}
+    steps:
+      - name: Checkout base commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Install pinned ateam
+        env:
+          GOTOOLCHAIN: auto
+        run: GOBIN="$RUNNER_TEMP" go install github.com/c360studio/ateam/cmd/ateam@v0.7.2
+
+      - name: Is the pull request awaiting its review record
+        id: probe
+        env:
+          ATEAM: ${{ runner.temp }}/ateam
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # The shell is bash -e: a bare out=$(...) that fails would end the step
+          # before the gate's reason is printed.
+          out=$("$ATEAM" review gate --awaiting "$PR_NUMBER") || { rc=$?; printf '%s\n' "$out"; exit "$rc"; }
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -xE 'awaiting=(true|false)' >> "$GITHUB_OUTPUT"
+
+  # Up-to-date rule, review check and known-flake check. Skipped and renamed on a draft, so a
+  # draft head carries no check run named Merge check for GitHub to count as passing (ateam #250).
+  merge-check:
+    # Also skipped and renamed while the probe finds a code pull request with no reviewed-by: line and no passing Merge
+    # check at its head (ateam #262, #359): it is not yet judgeable, so the required context stays absent instead of
+    # failing, and the merge stays blocked. A failed probe leaves no answer, so the full check runs.
+    needs: awaiting
+    name: ${{ github.event.pull_request.draft && 'Merge check (draft, skipped)' || needs.awaiting.outputs.awaiting == 'true' && 'Merge check (awaiting review record, skipped)' || 'Merge check' }}
+    if: ${{ always() && !github.event.pull_request.draft && needs.awaiting.outputs.awaiting != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      # The base commit, not the pull request: the review policy is not taken from the tree it judges
+      # (ateam #140); the pull request itself is read through the API.
+      - name: Checkout base commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Install pinned ateam
+        env:
+          GOTOOLCHAIN: auto
+        run: GOBIN="$RUNNER_TEMP" go install github.com/c360studio/ateam/cmd/ateam@v0.7.2
+
+      # Exit 1 is a rule failure, exit 2 means a forge read was unavailable; the gate's log names which.
+      - name: Check the up-to-date rule, the review and its strength, and known flakes
+        env:
+          ATEAM: ${{ runner.temp }}/ateam
+          # Every check the main ruleset must require, so dropping one fails here.
+          ATEAM_REQUIRED_CHECKS: CI Status Check,Merge check
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: '"$ATEAM" review gate "$PR_NUMBER"'
