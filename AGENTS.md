@@ -6,7 +6,7 @@ and tool adapters fast, offline, and without spending money on paid APIs.
 
 ## Tech Stack
 
-- Go 1.26, standard library first
+- Go 1.27, standard library first
 - `net/http` with Go 1.22+ `ServeMux` pattern routing (`"POST /search"`) — no router dependency
 - `log/slog` for structured, credential-free logs
 - Task (task runner) — run `task --list` for all commands

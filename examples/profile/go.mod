@@ -7,7 +7,7 @@
 // against the servicesim commit under review rather than the last release.
 module example.test/acmesim
 
-go 1.26.4
+go 1.27.0
 
 require github.com/c360studio/servicesim v0.0.0
 

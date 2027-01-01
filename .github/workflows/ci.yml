@@ -7,7 +7,7 @@ on:
     branches: [main, develop]
 
 env:
-  # Pinned to an exact patch, not the "1.26" minor. Two reasons, both learned
+  # Pinned to an exact patch, not the "1.27" minor. Two reasons, both learned
   # from the first CI run:
   #   * govulncheck reported five standard-library vulnerabilities present in
   #     go1.26.5 and fixed in go1.26.6, on code paths this project genuinely
@@ -16,7 +16,7 @@ env:
   #     floating minor makes the tidiness gate depend on when CI happened to run.
   # Bumping this is a deliberate, reviewable change; the vulnerability scan is
   # what will tell us when it is due.
-  GO_VERSION: "1.26.12"
+  GO_VERSION: "1.27.5"
 
 jobs:
   lint:

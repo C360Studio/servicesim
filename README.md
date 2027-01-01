@@ -236,7 +236,7 @@ default (what the specification left open) is numbered in `profiles/mcp/doc.go`.
 
 ## In a Go test, with no container at all
 
-Requires Go 1.26, this repository's own `go.mod` version. Add it as a dependency —
+Requires Go 1.27, this repository's own `go.mod` version. Add it as a dependency —
 `go get github.com/c360studio/servicesim` — then import `github.com/c360studio/servicesim/testkit` and
 `github.com/c360studio/servicesim/provider`, plus the profile package(s) your test simulates, for example
 `github.com/c360studio/servicesim/profiles/exa`.
