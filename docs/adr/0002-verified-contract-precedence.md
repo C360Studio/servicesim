@@ -127,3 +127,14 @@ than by an automated, scheduled outbound probe.
 The Consequences section's closing line — "the rule is only as good as the canary that maintains it" — is
 corrected in the same spirit: **the rule is only as good as the re-verification cadence and the recorded hash
 that make staleness visible.**
+
+## Amendment (2027-01-01): behaviour needs a source too
+
+Approved by the owner with the entity-state design (#40). Until now every response was scripted, so a golden covered
+everything a profile claimed. A stateful profile also claims rules, such as "an updated task keeps its place in the
+list", and no single response shows one.
+
+Each such rule is now recorded in `provenance.yaml` under `behaviours:`, with the page it was read from and the date,
+or as `simulator-chosen` where the vendor is silent. `contracts.Conform` checks that entries are complete, and
+`testkit.ValidateProfile` fails a stateful profile that lists none. Whether the list is complete, and whether the code
+does what it says, stays with the reviewer.

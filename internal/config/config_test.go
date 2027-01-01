@@ -49,6 +49,7 @@ func referenceSet(t *testing.T) *provider.Set {
 // same way Set's own registration order is).
 var ignoreSetAndOrder = cmpopts.IgnoreFields(Config{}, "Set", "order")
 
+// spec: entity-state / Bounded records
 func TestLoadDefaults(t *testing.T) {
 	t.Parallel()
 
@@ -144,6 +145,8 @@ func TestLoadPrecedence(t *testing.T) {
 // TestLoadEnvironmentAppliesToEveryBinding walks the whole table so a flag added
 // without its environment variable, or bound to the wrong name, fails here
 // rather than in a container three weeks later.
+//
+// spec: entity-state / Bounded records
 func TestLoadEnvironmentAppliesToEveryBinding(t *testing.T) {
 	t.Parallel()
 

@@ -107,7 +107,7 @@ is how a consumer's migration fallback gets tested. See
 
 ### Reserved envelope keys
 
-Inside a provider block, **nine** keys are reserved. Everything else in the block is that provider's projection
+Inside a provider block, **ten** keys are reserved. Everything else in the block is that provider's projection
 body.
 
 | Key | Type | Effect |
@@ -121,6 +121,7 @@ body.
 | `create` | `{fault}` | The create route's own attempt budget, on a create-then-poll async entry (`exa_agent_runs`, `tavily_research`). See [The async surfaces](#the-async-surfaces-exa_agent_runs-and-tavily_research). |
 | `cancel` | `{fault, turns}` | What cancelling a create-then-poll job answers, and what the job's polls serve after a recorded cancel. Loads only on an entry whose profile serves a cancel for it — `exa_agent_runs` in tree; every other entry rejects it, `perplexity_agent` included, whose cancel is scripted under `background:` instead. See [Cancelling a job](#cancelling-a-job). |
 | `background` | `{turns, cancel}` | What a retrieve serves for a job that a create asked to run in the background: one snapshot per retrieve (`turns`), and, under `cancel` (`{fault, turns}`), the cancel route's own fault plan and the snapshots a retrieve serves once a cancel is recorded. Loads only on an entry whose profile serves a background lifecycle for it — `perplexity_agent` in tree; every other entry rejects it — and its nested `cancel` only where the profile also serves a cancel of a background job, as `perplexity_agent` does. See [Background runs](#background-runs-background) and [Cancelling a background run](#cancelling-a-background-run). |
+| `state` | defined by the profile | The records a stateful entry starts with. Loads only on an entry whose profile keeps entity state; no profile that ships in this repository does, so each of them rejects it (`scenario.provider.state_unsupported`). See [`state`](#state-the-records-an-entry-starts-with). |
 
 `extra_fields` is **not** in that list, even though it reads like envelope machinery. Every provider projection
 declares its own `extra_fields`, so the key is left in the body and behaves identically in a single-shot block and
@@ -131,6 +132,28 @@ The authoritative list is the `switch key.Value` in `decodeProviderEntry` (`scen
 arm is envelope, and everything reaching `default:` is projection body. The `reservedEnvelopeKeys` slice beside it
 names the same keys for a test to assert against, but **the loader does not read it** — adding a key there does not
 make that key envelope. Both have to change together, and the switch is the one that decides.
+
+#### `state`: the records an entry starts with
+
+A profile whose routes let a client write something and read it back takes its starting records from `state:`. The
+profile defines what goes inside it. This is the example profile's:
+
+```yaml
+providers:
+  acme:
+    state:
+      notes:
+        - {id: "1", text: first}
+```
+
+Every namespace starts from these records, and a reset goes back to them. Two scenarios served by one process never
+share records, even in the same namespace. The block may sit beside `turns:` or a projection body. An invalid one is a
+load error (`scenario.provider.state_invalid`).
+
+A request that changes records does so only if it took effect. A fault that replaces or loses the response also drops
+the change, unless the attempt says [`accepted: true`](#faultattempts): then the change is kept and the reply is lost.
+
+A starting state larger than `--max-records` loads, and is refused on the first request (`state.limit_reached`).
 
 ### The single-shot form
 
@@ -484,7 +507,7 @@ A deterministic failure plan. Attempt *N* of a route receives `attempts[N]` afte
 | `body_bytes` | integer | For `oversized_body`: the response body is padded with insignificant JSON whitespace to at least this many bytes. There is no default size — unlike `truncate_after_bytes`, a zero or absent value under `kind: oversized_body` is a load error, not a fallback. If the unpadded body is already this size or larger, nothing is appended. Setting it under any other explicit `kind` is also a load error. The padded response declares an exact `Content-Length`. |
 | `after_chunk` | integer | `stream_disconnect` \| `stream_truncate_chunk` \| `stream_stall` only: the zero-based index of the first chunk this attempt affects. See [Streaming fault kinds](#streaming-fault-kinds). |
 | `extra_fields` | map | Additive properties merged into this attempt's body. |
-| `accepted` | boolean | The request took effect before the failure this attempt scripts, so the async job it created is kept, or the cancel it asked for is recorded, even though the response does not arrive intact — "accepted, reply lost". On a create it keeps the job, not the secret: which shapes also withhold the identifier is below. Meaningful only where the attempt does not deliver its body; an error where it does. See [An accepted create whose reply is lost](#an-accepted-create-whose-reply-is-lost) and, for a cancel, [Cancelling a job](#cancelling-a-job) and [Cancelling a background run](#cancelling-a-background-run). |
+| `accepted` | boolean | The request took effect before the failure this attempt scripts, so the async job it created is kept, the cancel it asked for is recorded, or the [entity state](#state-the-records-an-entry-starts-with) it changed stays changed, even though the response does not arrive intact — "accepted, reply lost". On a create it keeps the job, not the secret: which shapes also withhold the identifier is below. Meaningful only where the attempt does not deliver its body; an error where it does. See [An accepted create whose reply is lost](#an-accepted-create-whose-reply-is-lost) and, for a cancel, [Cancelling a job](#cancelling-a-job) and [Cancelling a background run](#cancelling-a-background-run). |
 | `repeat` | integer | Applies this attempt to N consecutive attempts. "Fail the first three, then succeed" is one attempt with `repeat: 3` and the default `after`. |
 
 An omitted `kind` is inferred, in this order: `raw_body` set means `invalid_json`; `content_type` set means

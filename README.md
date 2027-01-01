@@ -485,7 +485,8 @@ The rest of it, briefly:
   reading a response that belongs to no lane. Evicting instead would reset a running test's turn cursor mid-loop.
   `-max-jobs` (default 256) is the same rule one level down: it bounds live async jobs per namespace and refuses
   rather than evicts, because an evicted job would turn a later poll into the vendor's 404 for a job the client
-  successfully created.
+  successfully created. `-max-records` (default 1024) does the same for the records a stateful profile keeps; no
+  profile that ships here is stateful, and [Entity state](docs/building-a-profile.md#entity-state) says how to write one.
 
   ```json
   {"requestId":"6c19404215fa0b2e878faa18675b4d90",

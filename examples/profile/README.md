@@ -11,6 +11,7 @@ see the guide's code actually compile and pass.
 ## What is in here
 
 `acme/` is the profile: a fictional vendor with two routes
+and a small notes resource
 (`profile.go`, `handler.go`, `render.go`, `errors.go`), its own embedded contract bundle
 (`acme/contracts/`), and the tests a consuming team would write against it
 (`acme_test.go`, `conformance_test.go`). `main.go` composes it with one of servicesim's own
@@ -49,5 +50,5 @@ lines out of it directly. If you are following the guide, `acme/profile.go` is "
 package" in full, `acme/contracts/` is "step 1, verify the contract first", and `acme_test.go`
 is "step 4, tests" — the four reference profiles the guide names as further worked examples
 (`profiles/tavily`, `profiles/exa`, `profiles/mcp`, `profiles/perplexity`, in the guide's stated
-order of complexity) live one level up, in the main module, for when Acme's two routes are not
+order of complexity) live one level up, in the main module, for when Acme is not
 enough of a pattern to copy from.

@@ -84,7 +84,7 @@ var defaultPlacements = []string{provider.PlacementAuthorization}
 // table of a package it merely imported (the same convention every reference
 // profile's own Routes follows).
 func Routes() []provider.Route {
-	return []provider.Route{routeAnswer(), routeStatus()}
+	return append([]provider.Route{routeAnswer(), routeStatus()}, noteRoutes()...)
 }
 
 func routeAnswer() provider.Route {
@@ -109,8 +109,11 @@ func routeStatus() provider.Route {
 // Profile().
 func handlers() map[string]provider.Handler {
 	return map[string]provider.Handler{
-		PatternAnswer: handleAnswer,
-		PatternStatus: handleStatus,
+		PatternAnswer:     handleAnswer,
+		PatternStatus:     handleStatus,
+		PatternNoteCreate: handleNoteCreate,
+		PatternNoteList:   handleNoteList,
+		PatternNoteUpdate: handleNoteUpdate,
 	}
 }
 

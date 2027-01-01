@@ -1212,6 +1212,8 @@ func TestMaxJobsBoundsJobsPerNamespace(t *testing.T) {
 // docs/design/async-jobs.md §8 item 2: the constraint is emitted
 // unconditionally, once, and names the two things a reader needs — what is
 // per-process and where to read more.
+//
+// spec: entity-state / Isolated records
 func TestSingleReplicaWarningIsAnnouncedOnceAtStartup(t *testing.T) {
 	t.Parallel()
 

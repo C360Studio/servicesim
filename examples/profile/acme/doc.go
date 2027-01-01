@@ -15,7 +15,10 @@
 //
 // # What Acme simulates
 //
-// Two routes on one listener: POST /v1/answer takes a documented required
+// A small notes resource (notes.go): POST, GET and PUT under /v1/notes, where a
+// client reads back what it wrote. It is the worked example of entity state.
+//
+// And two scripted routes on the same listener: POST /v1/answer takes a documented required
 // "query" string and returns a derived request_id plus a scripted answer;
 // GET /v1/status takes no body and returns the same request_id shape plus a
 // scripted status string. Both authenticate with Authorization: Bearer,

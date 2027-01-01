@@ -128,10 +128,32 @@ type Golden struct {
 // Goldens[i].Verified in the file: a bundle cannot claim a whole-contract
 // verification older than a fixture that was individually re-checked since.
 type provenanceFile struct {
-	Provider string   `yaml:"provider"`
-	Verified string   `yaml:"verified"`
-	Spec     *Spec    `yaml:"spec,omitempty"`
-	Goldens  []Record `yaml:"goldens"`
+	Provider   string      `yaml:"provider"`
+	Verified   string      `yaml:"verified"`
+	Spec       *Spec       `yaml:"spec,omitempty"`
+	Goldens    []Record    `yaml:"goldens"`
+	Behaviours []Behaviour `yaml:"behaviours,omitempty"`
+}
+
+// Behaviour is one provenance.yaml `behaviours:` entry: the source of a rule by
+// which a request changes what a later one reads. A golden pins the shape of one
+// response and cannot say that; a stateful profile owes one of these per rule.
+type Behaviour struct {
+	// Rule states the behaviour in one sentence, as a client would observe it.
+	Rule string `yaml:"rule"`
+
+	// Kind is VendorDocumented, or SimulatorChosen where the vendor does not say.
+	Kind Kind `yaml:"kind"`
+
+	// DocumentationURL is the page the rule was read from, or the page that is
+	// silent about it.
+	DocumentationURL string `yaml:"documentation_url"`
+
+	// Verified is the date the rule was last checked there, as YYYY-MM-DD.
+	Verified string `yaml:"verified"`
+
+	// Note says what was inferred, and optionally names the test that pins it.
+	Note string `yaml:"note,omitempty"`
 }
 
 // Read returns the bytes of one named fixture out of fsys, where name is the
@@ -267,4 +289,14 @@ func loadProvenanceFile(fsys fs.FS) (*provenanceFile, error) {
 		return nil, fmt.Errorf("contracts: parsing %s: %w", ProvenanceFile, err)
 	}
 	return &parsed, nil
+}
+
+// Behaviours returns the bundle's behavioural provenance, in file order. It is
+// empty for a bundle that declares none, which is every stateless profile's.
+func Behaviours(fsys fs.FS) ([]Behaviour, error) {
+	parsed, err := loadProvenanceFile(fsys)
+	if err != nil {
+		return nil, err
+	}
+	return parsed.Behaviours, nil
 }

@@ -341,3 +341,62 @@ func containsAny(s string, substrs ...string) bool {
 	}
 	return false
 }
+
+// A resource path serves reads and writes, so the wrong-method probe must use a
+// method no route of that path declares.
+//
+// spec: entity-state / Read after write
+func TestValidateProfileAcceptsAPathServingSeveralMethods(t *testing.T) {
+	p := fixtureProfile()
+	p.Handlers["GET /v1/answer"] = fixtureHandler
+	p.Routes = append(p.Routes, provider.Route{Pattern: "GET /v1/answer", FaultKey: "fixture:read"})
+	testkit.ValidateProfile(t, p)
+}
+
+// A stateful profile owes the source of its behaviour, and the bundle check
+// holds each entry to what a golden's record is held to.
+//
+// spec: entity-state / Sourced behaviour
+func TestValidateProfileHoldsAStatefulProfileToItsBehaviours(t *testing.T) {
+	const complete = `behaviours:
+  - rule: a created thing is listed last
+    kind: vendor-documented
+    documentation_url: https://docs.fixture.example/things
+    verified: "2026-08-17"
+`
+	tests := []struct {
+		name       string
+		stateful   bool
+		behaviours string
+		want       []string
+	}{
+		{name: "stateless with none"},
+		{name: "stateful with none", stateful: true, want: []string{"no behaviours: list"}},
+		{name: "stateful with one", stateful: true, behaviours: complete},
+		{name: "an incomplete entry", stateful: true, behaviours: "behaviours:\n  - kind: guessed\n    verified: soon\n",
+			want: []string{"no rule", `kind "guessed"`, "documentation_url", `verified "soon"`}},
+		{name: "an entry newer than the bundle", stateful: true,
+			behaviours: strings.Replace(complete, "2026-08-17", "2026-08-18", 1), want: []string{"newer than the provider-level"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			files := fixtureContracts()
+			files["provenance.yaml"] += tc.behaviours
+			p := fixtureProfile()
+			p.Contracts = mapFS(files)
+			if tc.stateful {
+				p.Stateful = map[string]func(*scenario.ProviderEntry, *provider.Records) error{"fixture": nil}
+			}
+			stub := &stubTB{}
+			testkit.ValidateProfile(stub, p)
+			if got := stub.Message(); (got != "") != (len(tc.want) > 0) {
+				t.Fatalf("failures = %q, want some: %v", got, len(tc.want) > 0)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(stub.Message(), want) {
+					t.Errorf("failures %q do not mention %q", stub.Message(), want)
+				}
+			}
+		})
+	}
+}

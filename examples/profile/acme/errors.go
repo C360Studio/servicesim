@@ -118,7 +118,9 @@ func errorResponse(x *provider.Exchange) provider.Response {
 		status, code = http.StatusUnauthorized, "unauthorized"
 	case containsAny(errs, []string{provider.CodeNoMatchingTurn}):
 		status, code = http.StatusNotFound, "no_matching_turn"
-	case containsAny(errs, []string{CodeProjectionInvalid}):
+	case containsAny(errs, []string{CodeNoteUnknown}):
+		status, code = http.StatusNotFound, "not_found"
+	case containsAny(errs, []string{CodeProjectionInvalid, provider.CodeStateLimitReached, provider.CodeStateUnavailable}):
 		status, code = http.StatusInternalServerError, "internal_error"
 	}
 	if len(errs) > 0 {
