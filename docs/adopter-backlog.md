@@ -6,9 +6,14 @@ the phased plan, and the decisions already taken. It exists so the work can be p
 
 ## Where this stands — read this first
 
-Recorded 2026-10-04, against **v0.6.0** — the cancellation release, tagged from `main` at `0282077`, digest
-`sha256:1371f9a0…`, every spelling resolving to it. It carries issue #6 (Exa and Perplexity cancel, the Perplexity
-background lifecycle and the accepted-create fault) and what it stood on, fourteen merges since v0.5.0; the tag
+Recorded 2027-01-01, against **v0.7.0**, tagged from `main` at `2b85bc1`, digest `sha256:73648eb5…`, every spelling
+resolving to it. It carries entity state (#40), which lets a profile answer a read from an earlier write, and requires
+Go 1.27. Nothing exported was removed. Two things changed in how work is done here: agents follow the ateam protocol
+(`AGENTS.md`), and `main` takes only reviewed, squash-merged pull requests. Open work is in the GitHub issues.
+
+The next paragraph was recorded 2026-10-04, against **v0.6.0** — the cancellation release, tagged from `main` at
+`0282077`, digest `sha256:1371f9a0…`, every spelling resolving to it. It carries issue #6 (Exa and Perplexity cancel, the
+Perplexity background lifecycle and the accepted-create fault) and what it stood on, fourteen merges since v0.5.0; the tag
 message lists every consumer-visible change and the breaking ones first. `main` is clean. The paragraphs below
 were recorded 2026-08-18 against **v0.5.0** — the framework release, tagged from `main` at `5ac0a35`, digest
 `sha256:8c23f154…` — which carried **Phase 10** (the framework seam, merged at `ae437c7`, PR #5), **Phase 8**
