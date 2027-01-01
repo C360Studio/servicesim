@@ -41,4 +41,4 @@
 
 ## 7. Close
 
-- [ ] 7.1 After the approving review, archive this change in a documents-only commit.
+- [x] 7.1 After the approving review, archive this change in a documents-only commit.
