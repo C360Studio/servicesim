@@ -971,8 +971,8 @@ What you owe:
 - **Check the error.** Past `--max-records` you get `provider.ErrRecordLimit`, with the finding already journaled.
   Answer with whatever your vendor says when it cannot store more.
 - **Do your own paging and filtering** over `List`, which is in insertion order.
-- **Never copy a stored value into a finding, a log line or the seed function's error.** Values are what the client sent, unmasked, because the
-  client reads them back.
+- **Never copy a stored value into a finding, a log line or the seed function's error.** Values are what the client
+  sent, unmasked, because the client reads them back.
 - **Record where each behaviour comes from.** A golden pins one response. It cannot say "an updated note keeps its
   place in the list". Add one `behaviours:` entry to `provenance.yaml` per rule by which a write changes a later read,
   with its documentation URL and the date you read it, and one test that sends the requests and checks the answer.
