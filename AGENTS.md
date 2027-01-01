@@ -150,6 +150,7 @@ whose exported surface is trimmed to what a consumer actually needs to name
 | Gate | Rule | Where |
 | --- | --- | --- |
 | `review` | Clarify, Claim, Merge and Close as below; non-trivial work stops at proposal approval | `.agents/protocol.md` § 2 |
+| `merge:check` | A pull request reaches `main` only by squash merge, up to date, with CI green and, when it changes code, an independent review record | `.agents/contracts/reviewer.md`, *Record* |
 | `verify` | `task verify` passes before a pull request is marked ready | `Taskfile.yml` |
 | `verify` | A new or changed Go test cites an OpenSpec requirement (`// spec: <capability> / <title>`) | `.agents/protocol.md`, *Test-to-spec attribution* |
 | `verify+review` | Non-trivial logic ships with a test shown able to fail; undo a mutant with `ateam mutate` or a checksummed copy, never `git checkout`, `restore`, `stash`, `clean` or `reset --hard` | `.agents/protocol.md` § 3 |
@@ -180,7 +181,8 @@ The full protocol is [`.agents/protocol.md`](.agents/protocol.md) § 2.
 - **Claim:** a draft PR with `Closes #n`, from a worktree at `.worktrees/<agent>-<topic>` on an agent-prefixed branch
   (`claude/`, `codex/`, `gemini/`), with an OpenSpec change under `openspec/changes/<id>/` for non-trivial work.
 - **Merge:** `task verify` green on a clean tree; `implemented-by:` and a not-weaker `reviewed-by:` recorded with model
-  and effort, as [the reviewer contract](.agents/contracts/reviewer.md) says.
+  and effort, as [the reviewer contract](.agents/contracts/reviewer.md) says. `main` takes no direct pushes: the
+  `CI Status Check` and `Merge check` checks are required, and `task merge:check -- <n>` runs the second locally.
 - **Close:** archive the OpenSpec change after the approving review, merge, then remove the worktree and its branch.
 
 ## Commands

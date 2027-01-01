@@ -50,7 +50,8 @@ same order; `task ateam:doctor` checks titles and counts. "Gaps" names what only
 
 | Rule | Enforced by | Gaps |
 | --- | --- | --- |
-| Clarify, Claim, Merge and Close as below; non-trivial work stops at proposal approval | `ateam state spec-check` (approval digest, holds); review | No merge gate runs in CI yet, so Claim and Merge are review only |
+| Clarify, Claim, Merge and Close as below; non-trivial work stops at proposal approval | `ateam state spec-check` (approval digest, holds); review | Clarify and Claim are review only |
+| A pull request reaches `main` only by squash merge, up to date, with CI green and, when it changes code, an independent review record | The `main-required-checks` ruleset; `.github/workflows/merge-check.yml` (`ateam review gate`) | The workflow file comes from the pull request, so a change that weakens it is caught by review only |
 | `task verify` passes before a pull request is marked ready | `task verify`; CI runs the same steps | None |
 | A new or changed Go test cites an OpenSpec requirement (`// spec: <capability> / <title>`) | `task test:spec`; CI on pull requests | Untouched older tests are exempt; whether the test proves the requirement is review only |
 | Non-trivial logic ships with a test shown able to fail; undo a mutant with `ateam mutate` or a checksummed copy, never `git checkout`, `restore`, `stash`, `clean` or `reset --hard` | `scripts/ateam mutate`; review | Review only that it was run |

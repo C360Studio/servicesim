@@ -236,6 +236,11 @@ tasks:
     cmds:
       - scripts/ateam doctor --check
 
+  merge:check:
+    desc: Run the merge gate on one pull request — task merge:check -- <n>. Reads GitHub, so not in verify
+    cmds:
+      - scripts/ateam review gate --required-checks "CI Status Check,Merge check" {{.CLI_ARGS}}
+
   spec:check:
     desc: Validate OpenSpec changes and specs, their approvals and holds
     cmds:
