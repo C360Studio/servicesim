@@ -22,7 +22,7 @@
 # standard library with known vulnerabilities. govulncheck in CI flagged five in
 # go1.26.5 that are fixed here; keep this in step with GO_VERSION in
 # .github/workflows/ci.yml.
-ARG GO_VERSION=1.26.12
+ARG GO_VERSION=1.27.5
 
 # ============================================================================
 # Builder

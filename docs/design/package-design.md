@@ -27,7 +27,7 @@ Every other plan decision is treated as settled and is not revisited here.
 
 House conventions this design is written against:
 
-- Module `github.com/c360studio/servicesim`, Go 1.26.
+- Module `github.com/c360studio/servicesim`, Go 1.27.
 - revive pinned through the `tool` directive in `go.mod`, configured by `revive.toml` with `warningCode = 1`. Every
   exported symbol carries a doc comment starting with its own name; every package carries a package comment; no unused
   parameters; no shadowing of `max`, `min`, `cap`, `len`; `ID`/`URL`/`API` initialisms.
