@@ -1,0 +1,2 @@
+description = "Run prepare workflow."
+prompt = "Read .agents/skills/prepare/SKILL.md fully and follow the canonical workflow."

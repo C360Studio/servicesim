@@ -37,3 +37,12 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# ateam: the pinned binary, its local cache, linked worktrees, host logs
+.tools/
+.ateam/
+.worktrees/
+.enjoy-logs/
+
+# Per-machine Claude Code permissions
+.claude/settings.local.json
