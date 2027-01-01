@@ -19,7 +19,7 @@
 # hand-maintaining this comment (docs/proposals/framework-seam.md,
 # "image/compose #47-#53").
 
-ARG GO_VERSION=1.26.6
+ARG GO_VERSION=1.26.12
 
 # ============================================================================
 # Builder
