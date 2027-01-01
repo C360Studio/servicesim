@@ -139,8 +139,7 @@ func (s *Store) Do(scope Scope, seed, fn func(*Tx) error, keep func() bool) erro
 	if tx.staged == nil || !keep() {
 		return nil
 	}
-	// Only growth is refused: a namespace at its bound can still update and delete.
-	if grown := tx.staged.count(); grown > current.count() && sp.count(scope)+grown > s.bound {
+	if sp.count(scope)+tx.staged.count() > s.bound {
 		return ErrLimit
 	}
 	sp.scopes[scope] = tx.staged

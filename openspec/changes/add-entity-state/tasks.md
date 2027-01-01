@@ -37,7 +37,7 @@
 - [x] 6.1 Add a stateful resource to `examples/profile`: create, list, update, read back, with no turn scripting the
       result. Accept: two runs give identical bytes, and the module imports only the public surface.
 - [x] 6.2 Document it: `docs/building-a-profile.md`, `docs/scenario-schema.md`, `README.md` flags, ADR 0002 amendment.
-- [ ] 6.3 `task verify` passes on a clean tree.
+- [x] 6.3 `task verify` passes on a clean tree.
 
 ## 7. Close
 
