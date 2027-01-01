@@ -926,7 +926,7 @@ func seedNotes(e *scenario.ProviderEntry, r *provider.Records) error {
 			return errors.New("every note needs an id and a text")
 		}
 		if _, dup := r.Get(notes, n.ID); dup {
-			return errors.New("two notes share the id " + n.ID)
+			return errors.New("two notes share an id")
 		}
 		if _, err := putNote(r, n); err != nil {
 			return err
@@ -971,7 +971,7 @@ What you owe:
 - **Check the error.** Past `--max-records` you get `provider.ErrRecordLimit`, with the finding already journaled.
   Answer with whatever your vendor says when it cannot store more.
 - **Do your own paging and filtering** over `List`, which is in insertion order.
-- **Never copy a stored value into a finding or a log line.** Values are what the client sent, unmasked, because the
+- **Never copy a stored value into a finding, a log line or the seed function's error.** Values are what the client sent, unmasked, because the
   client reads them back.
 - **Record where each behaviour comes from.** A golden pins one response. It cannot say "an updated note keeps its
   place in the list". Add one `behaviours:` entry to `provenance.yaml` per rule by which a write changes a later read,

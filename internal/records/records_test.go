@@ -12,9 +12,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/c360studio/servicesim/scenario"
 )
 
-var here = Scope{Namespace: "t-1", Scenario: "happy", Entry: "acme"}
+var (
+	happy = &scenario.Scenario{Name: "happy"}
+	// twin is another scenario that declares the same name.
+	twin = &scenario.Scenario{Name: "happy"}
+	here = Scope{Namespace: "t-1", Scenario: happy, Entry: "acme"}
+)
 
 func always() bool { return true }
 func never() bool  { return false }
@@ -78,6 +85,30 @@ func TestNextIDSkipsLiveIdentifiersAndNeverReusesOne(t *testing.T) {
 	require.NoError(t, s.Do(here, seed, mint, always))
 	// 1 and 3 are seeded; 4 was deleted but stays spent.
 	assert.Equal(t, []string{"2", "4", "5"}, got)
+
+	// The same holds for identifiers the counter did not mint and has yet to
+	// reach, whatever prefix would spell them.
+	require.NoError(t, s.Do(here, seed, func(tx *Tx) error {
+		for _, id := range []string{"6", "n7", "x08"} {
+			tx.Put("tasks", id, json.RawMessage(`{}`))
+			tx.Delete("tasks", id)
+		}
+		assert.Equal(t, "7", tx.NextID(""), "6 was deleted")
+		assert.Equal(t, "x09", tx.NextID("x0"), "x08 was deleted")
+		return nil
+	}, always))
+
+	// Create-and-delete churn on minted identifiers must not accumulate state.
+	require.NoError(t, s.Do(here, seed, func(tx *Tx) error {
+		before := len(tx.view().spent)
+		for range 100 {
+			id := tx.NextID("")
+			tx.Put("tasks", id, nil)
+			tx.Delete("tasks", id)
+		}
+		assert.Len(t, tx.view().spent, before)
+		return nil
+	}, always))
 }
 
 // spec: entity-state / Atomic writes under faults
@@ -135,7 +166,7 @@ func TestScopesAreIndependentAndResetSeedsAgain(t *testing.T) {
 	scopes := []Scope{
 		here,
 		{Namespace: "t-2", Scenario: here.Scenario, Entry: here.Entry},
-		{Namespace: here.Namespace, Scenario: "other", Entry: here.Entry},
+		{Namespace: here.Namespace, Scenario: twin, Entry: here.Entry},
 		{Namespace: here.Namespace, Scenario: here.Scenario, Entry: "other"},
 	}
 	for i, scope := range scopes {

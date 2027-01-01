@@ -71,9 +71,8 @@ func (r *Records) Put(collection, id string, value json.RawMessage) { r.tx.Put(c
 func (r *Records) Delete(collection, id string) bool { return r.tx.Delete(collection, id) }
 
 // NextID mints an identifier: prefix followed by a decimal counter that starts
-// at 1. An empty prefix gives an all-digit identifier. A value some live record
-// already uses, in any collection, is skipped, and a deleted record's is not
-// reused. The counter is part of the state, so a dropped write spends nothing
+// at 1. An empty prefix gives an all-digit identifier. One that a record in any
+// collection has, or had before it was deleted, is skipped. The counter is part of the state, so a dropped write spends nothing
 // and two namespaces mint the same sequence.
 func (r *Records) NextID(prefix string) string { return r.tx.NextID(prefix) }
 
@@ -135,7 +134,7 @@ func (x *Exchange) Records(fn func(*Records) error) error {
 
 	lane := x.Lane()
 	err := x.Deps.Records.Do(
-		records.Scope{Namespace: lane.Namespace, Scenario: lane.Scenario, Entry: x.entryName()},
+		records.Scope{Namespace: lane.Namespace, Scenario: x.Deps.Scenario, Entry: x.entryName()},
 		seedTx,
 		func(tx *records.Tx) error { return fn(&Records{tx}) },
 		func() bool {
@@ -148,8 +147,9 @@ func (x *Exchange) Records(fn func(*Records) error) error {
 	switch {
 	case seedErr != nil:
 		// Load ran the same function over the same block, so this is a seed that
-		// depends on something else, or a scenario nobody validated.
-		x.Fail(CodeStateUnavailable, "", "the starting state of entry %q was refused: %v", x.entryName(), seedErr)
+		// depends on something else, or a scenario nobody validated. The error is
+		// not quoted: it is a profile's own text and may carry a seeded value.
+		x.Fail(CodeStateUnavailable, "", "the starting state of entry %q was refused; loading the scenario reports why", x.entryName())
 		return errRecordsUnavailable
 	case errors.Is(err, records.ErrLimit):
 		x.Fail(CodeStateLimitReached, "",

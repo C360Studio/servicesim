@@ -73,7 +73,7 @@ func seedNotes(e *scenario.ProviderEntry, r *provider.Records) error {
 			return errors.New("every note needs an id and a text")
 		}
 		if _, dup := r.Get(notes, n.ID); dup {
-			return errors.New("two notes share the id " + n.ID)
+			return errors.New("two notes share an id")
 		}
 		if _, err := putNote(r, n); err != nil {
 			return err

@@ -125,6 +125,33 @@ func TestScenariosInOneNamespaceKeepTheirOwnRecords(t *testing.T) {
 	assert.Equal(t, `["r"]`, string(right), "the other scenario starts from its own seed and sees no write")
 }
 
+// A request names its scenario by file name under /x/ and by nothing without it,
+// while the YAML name: is free text. Neither spelling may decide which records a
+// request sees: the scenario that was loaded does.
+//
+// spec: entity-state / Isolated records
+func TestScenarioNamesDoNotDecideWhoseRecordsTheseAre(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for file, src := range map[string]string{
+		"default": vaultScenario("happy", "[d]"), // its name: is the other file's name
+		"happy":   vaultScenario("happy", "[h]"),
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, file+".yaml"), []byte(src), 0o600))
+	}
+	h := start(t, vaultConfig(t, "--scenario-dir", dir), discard())
+	list := func(path string) string {
+		_, body := get(t, h.Addr("vault"), path)
+		return string(body)
+	}
+	status, body := postBody(t, h.Addr("vault"), "/n/t/items", `{"v":"x"}`)
+	require.Equal(t, http.StatusOK, status, body)
+
+	assert.Equal(t, `["h"]`, list("/x/happy/n/t/items"), "another scenario with an overlapping name")
+	assert.Equal(t, `["d",{"v":"x"}]`, list("/n/t/items"))
+	assert.Equal(t, `["d",{"v":"x"}]`, list("/x/default/n/t/items"), "the same scenario, asked for by file name")
+}
+
 // A record holds what the client sent, unmasked, because the client reads it
 // back. Nothing else may show it.
 //

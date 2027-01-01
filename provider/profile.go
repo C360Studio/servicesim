@@ -258,7 +258,8 @@ type Profile struct {
 	// a [CodeStateInvalid] finding, and again on the first use of each scope
 	// after start or a reset, so it must depend on nothing but the entry. It is
 	// called only for an entry that has the block; without one a scope starts
-	// empty. A nil function opts the entry in with no starting state, and a
+	// empty. Its error is shown in the startup log, so say what is wrong
+	// without quoting a value. A nil function opts the entry in with no starting state, and a
 	// `state:` block on it is still rejected.
 	//
 	// Naming an entry also owes the contract bundle a `behaviours:` list: the

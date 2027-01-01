@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -53,12 +54,22 @@ providers:
         - {id: "1", text: one}
 `
 
+// seeded is one loaded scenario, as a process has it: every request shares the
+// pointer, which is what scopes its records.
+var seeded = sync.OnceValue(func() *scenario.Scenario {
+	s, _, err := scenario.Parse([]byte(seededScenario))
+	if err != nil {
+		panic(err)
+	}
+	return s
+})
+
 // recordsExchange is an Exchange as Profile.Handler would install it, with the
 // fault attempt already claimed.
 func recordsExchange(t *testing.T, store *records.Store, attempt *scenario.FaultAttempt) *Exchange {
 	t.Helper()
 	x := &Exchange{
-		Deps:     Deps{Scenario: mustScenario(t, seededScenario), Records: store}.Normalized(),
+		Deps:     Deps{Scenario: seeded(), Records: store}.Normalized(),
 		Provider: "acme",
 		Route:    Route{Pattern: "POST /notes", FaultKey: "acme:notes"},
 		kind:     "acme",

@@ -14,7 +14,8 @@
 // the read-back, so nothing here logs, lists or quotes one (AGENTS.md house
 // rule 4).
 //
-// This package sits below the provider seam and must never import it.
+// This package sits below the provider seam and must never import it. It imports
+// scenario only to name whose records a scope holds.
 package records
 
 import (
@@ -25,7 +26,10 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+
+	"github.com/c360studio/servicesim/scenario"
 )
 
 const (
@@ -44,9 +48,13 @@ const (
 var ErrLimit = errors.New("records: namespace is at its record bound")
 
 // Scope names one isolated set of records.
+//
+// Scenario is the loaded scenario itself, compared by identity, and not a name.
+// A request spells a scenario by file name or not at all, and two files may
+// declare the same name:, so a name would merge two scenarios or split one.
 type Scope struct {
 	Namespace string
-	Scenario  string
+	Scenario  *scenario.Scenario
 	Entry     string
 }
 
@@ -76,6 +84,12 @@ type space struct {
 type state struct {
 	next        int
 	collections map[string]*collection
+
+	// spent holds deleted identifiers the counter has yet to reach, so NextID
+	// can skip them. One the counter already passed needs no entry.
+	//
+	// shortcut: not counted against the bound, so a client that names its own numbered ids and deletes them grows this until a reset; bound it if a profile does that at volume.
+	spent map[string]struct{}
 }
 
 // collection keeps its records in insertion order beside the lookup map, so no
@@ -202,21 +216,41 @@ func (st *state) count() int {
 }
 
 func (st *state) clone() *state {
-	out := &state{next: st.next, collections: make(map[string]*collection, len(st.collections))}
+	out := &state{
+		next:        st.next,
+		collections: make(map[string]*collection, len(st.collections)),
+		spent:       maps.Clone(st.spent),
+	}
 	for name, c := range st.collections {
 		out.collections[name] = &collection{order: slices.Clone(c.order), values: maps.Clone(c.values)}
 	}
 	return out
 }
 
-// live reports whether any collection holds id.
-func (st *state) live(id string) bool {
+// used reports whether id names a record, or named one that was deleted before
+// the counter reached it.
+func (st *state) used(id string) bool {
+	if _, ok := st.spent[id]; ok {
+		return true
+	}
 	for _, c := range st.collections {
 		if _, ok := c.values[id]; ok {
 			return true
 		}
 	}
 	return false
+}
+
+// mintable reports whether some prefix could still make NextID return id: it
+// ends in a number the counter has yet to reach.
+func (st *state) mintable(id string) bool {
+	digits := id[len(strings.TrimRight(id, "0123456789")):]
+	if digits == "" {
+		return false
+	}
+	n, err := strconv.Atoi(digits)
+	// Too long to parse still ends in a shorter number, so keep it.
+	return err != nil || n > st.next
 }
 
 // Tx is one transaction's view of a scope. It is valid only until the function
@@ -303,20 +337,27 @@ func (tx *Tx) Delete(name, id string) bool {
 	if _, exists := c.values[id]; !exists {
 		return false
 	}
-	c = tx.writing().collections[name]
+	st := tx.writing()
+	c = st.collections[name]
+	if st.mintable(id) {
+		if st.spent == nil {
+			st.spent = make(map[string]struct{})
+		}
+		st.spent[id] = struct{}{}
+	}
 	delete(c.values, id)
 	c.order = slices.DeleteFunc(c.order, func(have string) bool { return have == id })
 	return true
 }
 
 // NextID advances the scope's counter and returns prefix followed by it in
-// decimal, skipping any value a live record in any collection already uses. A
-// deleted record's identifier is not handed out again.
+// decimal, skipping any identifier a record in any collection has or had. A
+// deleted record's identifier is never handed out again.
 func (tx *Tx) NextID(prefix string) string {
 	st := tx.writing()
 	for {
 		st.next++
-		if id := prefix + strconv.Itoa(st.next); !st.live(id) {
+		if id := prefix + strconv.Itoa(st.next); !st.used(id) {
 			return id
 		}
 	}

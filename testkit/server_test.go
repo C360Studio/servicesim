@@ -1533,3 +1533,35 @@ func TestNamespaceAwaitRequestsAfterAbortingFault(t *testing.T) {
 	assert.True(t, entries[0].Outcome.Aborted)
 	assert.Equal(t, "t-42", entries[0].Namespace)
 }
+
+// spec: entity-state / Isolated records
+func TestResetReturnsEntityStateToItsSeed(t *testing.T) {
+	p := fixtureProfile()
+	p.Stateful = map[string]func(*scenario.ProviderEntry, *provider.Records) error{"fixture": nil}
+	p.Handlers["POST /v1/answer"] = func(x *provider.Exchange) provider.Response {
+		var id string
+		if err := x.Records(func(r *provider.Records) error {
+			id = r.NextID("")
+			r.Put("things", id, nil)
+			return nil
+		}); err != nil {
+			t.Error(err)
+		}
+		return provider.Response{Status: http.StatusOK, Body: []byte(id), Label: "ok", FaultEligible: true}
+	}
+	sim := testkit.Start(t, testkit.WithProfiles(p), testkit.WithScenarioYAML("version: 1\nname: n\nproviders: {fixture: {}}\n"))
+	create := func() string {
+		resp, err := sim.Client().Post(sim.URL("fixture")+"/v1/answer", "application/json", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	first, second := create(), create()
+	sim.Reset()
+	if again := create(); first != "1" || second != "2" || again != "1" {
+		t.Errorf("created %q, %q, then %q after a reset; want 1, 2, 1", first, second, again)
+	}
+}
